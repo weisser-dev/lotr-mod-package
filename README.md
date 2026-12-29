@@ -33,6 +33,15 @@ later chapters and online play are not tested.
 Not installed yet, on our list: the [Environments](https://www.nexusmods.com/lotrwarinthenorthle/mods/18)
 and [FX](https://www.nexusmods.com/lotrwarinthenorthle/mods/21) parts of the 4K remaster.
 
+## Installer and Mod Manager
+
+[`installer/`](installer) is a small Windows program (`LotrModInstaller.exe`, under Releases, or build it
+with `build.cmd`): it finds the game, loads the Hero Editor, the Mod Manager and the tools from this
+repository into a mod library next to the game, shows the mods of that library and switches them on and
+off. [`mod-manager/`](mod-manager) does the work behind it: every file of the game a mod replaces is
+backed up once and put back when the mod is switched off. Mods of other authors are never downloaded for
+you; the installer lists their pages.
+
 ## Notes from our setup
 
 - **Several 4K packs need more texture memory.** The game has a fixed 1 GB heap; see

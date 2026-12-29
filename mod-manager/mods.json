@@ -1,0 +1,68 @@
+[
+ {
+  "name": "Widescreen and Splitscreen fix",
+  "url": "https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen",
+  "author": "Imyala",
+  "why": "Makes local split screen work. We run its setup with --no-pad-pin; with the default controller pinning the second player could not join on our machine."
+ },
+ {
+  "name": "Legends of the North",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/33",
+  "author": "Gowdzilla",
+  "why": "Play as Aragorn, Gimli and Gandalf instead of Eradan, Farin and Andriel."
+ },
+ {
+  "name": "Angmir's Services",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/11",
+  "author": "Draakaan",
+  "why": "Better shop, mithril and elf-stone services. Version 2.1.0 was built for an older game build, so we carry its edits over to the current files."
+ },
+ {
+  "name": "Respec Me Now",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/19",
+  "author": "see mod page",
+  "why": "Reset skill points while playing."
+ },
+ {
+  "name": "The 4K Remaster We Deserve: Enemies",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/17",
+  "author": "Ragnohr10",
+  "why": "4K enemy textures."
+ },
+ {
+  "name": "The 4K Remaster We Deserve: NPC",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/16",
+  "author": "Ragnohr10",
+  "why": "4K textures for non-player characters."
+ },
+ {
+  "name": "The 4K Remaster We Deserve: Players and Equipment",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/15",
+  "author": "Ragnohr10",
+  "why": "4K heroes, armour and weapons."
+ },
+ {
+  "name": "The 4K Remaster We Deserve: Trees and Grass",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/22",
+  "author": "Ragnohr10",
+  "why": "4K vegetation."
+ },
+ {
+  "name": "ReShade",
+  "url": "https://github.com/crosire/reshade",
+  "author": "crosire",
+  "why": "Loads the post-processing effects below."
+ },
+ {
+  "name": "Numenorean ReShade",
+  "url": "https://www.nexusmods.com/lotrwarinthenorthle/mods/12",
+  "author": "see mod page",
+  "why": "Sharper, higher-contrast picture; our \"light\" preset."
+ },
+ {
+  "name": "DH_UBER_RT",
+  "url": "https://github.com/AlucardDH/dh-reshade-shaders",
+  "author": "AlucardDH",
+  "why": "Free screen-space ray tracing (global illumination, ambient occlusion, reflections) for our darker presets."
+ }
+]
