@@ -3,19 +3,26 @@
 A start menu in front of the game, in three screens:
 
 - **Start**: play, create a new hero, quit.
-- **Create a new hero**: class, name, face, hair, hair colour, beard and eyes. The hero is saved.
+- **Create a new hero**: class, name, origin, face, hair, hair colour, beard and eyes, with a
+  picture of the chosen option if you have made the pictures. The hero is saved.
 - **Choose your companions**: for each of the three places pick the original hero (Farin, Andriel,
   Eradan), the preset (Gimli, Gandalf, Aragorn; needs *Legends of the North*, which you download
   yourself) or one of your own heroes.
 
 ![menu](menu.jpg)
 
+![create](create.jpg)
+
 Controller: stick or d-pad to move, A or START to confirm, B back, LB/RB place, Y deletes an own
 hero. Any connected controller works, so two players can set up their heroes together. Keyboard:
 arrows, Enter, Esc, Del; a name can be typed. The menu texts are German for now.
 
 Preview pictures are optional and not part of this repository: put your own screenshots into
-`previews\<hero>.jpg` (own heroes: `previews\heroes\<name>.jpg`).
+`previews\<hero>.jpg` (own heroes: `previews\heroes\<name>.jpg`, options:
+`previews\<warrior|mage|ranger>\<Skin|Hair|HairColor|FacialHair|Eyes>-<number from 0>.jpg`).
+The game has its own appearance dialog; [`tools/luatool.py`](../tools/luatool.py) with
+[`tools/example_wrap_bree.lua`](../tools/example_wrap_bree.lua) opens it in Bree, which is how the
+option pictures were taken.
 
 ## How it works
 

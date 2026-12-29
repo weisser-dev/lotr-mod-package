@@ -16,9 +16,9 @@ $heroFile = Join-Path $here 'heroes.json'   # own heroes: name, slot, race, look
 $pics = Join-Path $here 'previews'         # optional pictures: <hero>.jpg, <slot>\<look>-<number>.jpg
 $defs = 'res\entities\entitydefs\players\_bin\pc64'
 $slots = [ordered]@{
-  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 10 }; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik' }
-  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath' }
-  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
+  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 8 }; origins = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Nordinbad', 'Graue Berge'; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik' }
+  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; origins = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten', 'Lindon'; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath' }
+  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
 }
 $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialHair = 'Bart'; Eyes = 'Augen' }
 $modes = 'standard', 'preset', 'hero'
@@ -30,7 +30,7 @@ $heroes = New-Object Collections.ArrayList
 if (Test-Path $heroFile) { foreach ($h in @(Get-Content $heroFile -Raw -Encoding UTF8 | ConvertFrom-Json)) {
     if (-not $h.name -or -not $slots.Contains("$($h.slot)")) { continue }
     $look = @{}; foreach ($k in $slots[$h.slot].looks.Keys) { $n = $h.look.$k; $look[$k] = if ($n -is [int] -and $n -ge 0 -and $n -lt $slots[$h.slot].looks[$k]) { $n } else { 0 } }
-    [void]$heroes.Add(@{ name = "$($h.name)"; slot = "$($h.slot)"; race = $(if ($h.race -in $races[$h.slot]) { "$($h.race)" } else { $slots[$h.slot].race }); look = $look }) } }
+    [void]$heroes.Add(@{ name = "$($h.name)"; slot = "$($h.slot)"; race = $(if ($h.race -in $races[$h.slot]) { "$($h.race)" } else { $slots[$h.slot].race }); origin = $(if ($h.origin -in $slots[$h.slot].origins) { "$($h.origin)" } else { $slots[$h.slot].origins[0] }); look = $look }) } }
 function Save-Heroes { ConvertTo-Json @($heroes) -Depth 4 | Set-Content $heroFile -Encoding UTF8 }
 function Own($s) { @($heroes | Where-Object { $_.slot -eq $s }) }
 $team = @{}
@@ -109,8 +109,8 @@ $state = @{ screen = 'start'; row = 0; slot = 0; msg = ''; new = $null; del = ''
 $slotNames = @($slots.Keys); $menu = 'Spielen', 'Neuen Helden erstellen', 'Beenden'
 function Choices($s) { @(@{ mode = 'standard'; name = '' }, @{ mode = 'preset'; name = '' }) + @(Own $s | ForEach-Object { @{ mode = 'hero'; name = $_.name } }) }
 function New-Hero($s) { $look = [ordered]@{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }
-  $free = @($slots[$s].names | Where-Object { $n = $_; -not ($heroes | Where-Object { $_.name -eq $n }) }); @{ slot = $s; race = $slots[$s].race; look = $look; name = $(if ($free) { $free[0] } else { "Held $($heroes.Count + 1)" }) } }
-function CreateRows { $h = $state.new; $r = @('slot'); if ($races[$h.slot].Count -gt 1) { $r += 'race' }; $r + 'name' + @($slots[$h.slot].looks.Keys) + 'save' }
+  $free = @($slots[$s].names | Where-Object { $n = $_; -not ($heroes | Where-Object { $_.name -eq $n }) }); @{ slot = $s; race = $slots[$s].race; origin = $slots[$s].origins[0]; look = $look; name = $(if ($free) { $free[0] } else { "Held $($heroes.Count + 1)" }) } }
+function CreateRows { $h = $state.new; $r = @('slot'); if ($races[$h.slot].Count -gt 1) { $r += 'race' }; $r + 'name' + 'origin' + @($slots[$h.slot].looks.Keys) + 'save' }
 function Panel($column, $active) { $bd = New-Object Windows.Controls.Border -Property @{ Margin = '24,12,24,12'; Padding = '18'; BorderThickness = '2'; CornerRadius = '6'; Background = '#14181d'; BorderBrush = $(if ($active) { '#d8b45a' } else { '#2a3038' }) }
   $sp = New-Object Windows.Controls.StackPanel; $bd.Child = $sp; [Windows.Controls.Grid]::SetColumn($bd, $column); $body.Children.Add($bd) | Out-Null; $sp }
 function Line($sp, $t, $sel, $size = 26) { $sp.Children.Add((Text $(if ($sel) { "◄   $t   ►" } else { $t }) $size $(if ($sel) { '#ffffff' } else { '#9aa3ad' }))) | Out-Null }
@@ -125,9 +125,9 @@ function Render {
         $who = switch ($team[$s].mode) { 'standard' { $d.hero } 'preset' { $d.preset } default { $team[$s].name } }
         $own = if ($team[$s].mode -eq 'hero') { Own $s | Where-Object { $_.name -eq $who } | Select-Object -First 1 }
         $sp.Children.Add((Text $d.title 24 '#9aa3ad')) | Out-Null
-        $sp.Children.Add((Picture $(if ($own) { "heroes\$who", $d.hero } else { $who }) $h)) | Out-Null
+        $sp.Children.Add((Picture $(if ($own) { "heroes\$who", "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) $h)) | Out-Null
         Line $sp $who $active 38
-        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "Eigener Held · $($own.race)" } default { $d.race } }) 22 '#7d8792')) | Out-Null
+        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$($own.race) · $($own.origin)" } default { $d.race } }) 22 '#7d8792')) | Out-Null
         $all = @(Choices $s); $at = 0; for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n].mode -eq $team[$s].mode -and $all[$n].name -eq $team[$s].name) { $at = $n } }
         $sp.Children.Add((Text "$($at + 1) / $($all.Count)" 18 '#5d6670')) | Out-Null }
       $hint = 'LB / RB  Platz      ◄ ►  Held wählen      START  Spielen      Y  eigenen Helden löschen      B  Zurück' }
@@ -137,7 +137,7 @@ function Render {
       $left.Children.Add((Picture $(if ($n.look.Contains("$k")) { "$($n.slot)\$k-$($n.look[$k])", $d.hero } else { $d.hero }) ($h * 1.15))) | Out-Null
       $sp = Panel 1 $true
       for ($r = 0; $r -lt $rows.Count; $r++) { $x = $rows[$r]
-        $t = switch ($x) { 'slot' { "Klasse:   $($d.title)" } 'race' { "Rasse:   $($n.race)" } 'name' { "Name:   $($n.name)" } 'save' { 'Speichern' } default { '{0}:   {1} / {2}' -f $labels[$x], ($n.look[$x] + 1), $d.looks[$x] } }
+        $t = switch ($x) { 'slot' { "Klasse:   $($d.title)" } 'race' { "Rasse:   $($n.race)" } 'name' { "Name:   $($n.name)" } 'origin' { "Herkunft:   $($n.origin)" } 'save' { 'Speichern' } default { '{0}:   {1} / {2}' -f $labels[$x], ($n.look[$x] + 1), $d.looks[$x] } }
         if ($x -eq 'save') { $sp.Children.Add((Text $t 30 $(if ($r -eq $state.row) { '#d8b45a' } else { '#7d8792' }))) | Out-Null } else { Line $sp $t ($r -eq $state.row) } }
       $hint = '▲ ▼  Zeile      ◄ ►  ändern      A  Speichern      B  Abbrechen      (Name auch per Tastatur)' }
   }
@@ -164,12 +164,12 @@ function Act($a) {
         'up' { $state.row = ($state.row + $rows.Count - 1) % $rows.Count } 'down' { $state.row = ($state.row + 1) % $rows.Count }
         { $_ -in 'left', 'right' } { switch ($k) {
             'slot' { $state.new = New-Hero (Cycle $slotNames $n.slot $step) } 'race' { $n.race = Cycle $races[$n.slot] $n.race $step }
-            'name' { $n.name = Cycle $slots[$n.slot].names $n.name $step } 'save' { }
+            'name' { $n.name = Cycle $slots[$n.slot].names $n.name $step } 'origin' { $n.origin = Cycle $slots[$n.slot].origins $n.origin $step } 'save' { }
             default { $max = $slots[$n.slot].looks[$k]; $n.look[$k] = ($n.look[$k] + $step + $max) % $max } } }
         'ok' { $n.name = $n.name.Trim()
           if (-not $n.name) { $state.msg = 'Der Held braucht einen Namen.' }
           elseif (($heroes | Where-Object { $_.name -eq $n.name }) -or ($slots.Values | Where-Object { $_.hero -eq $n.name -or $_.preset -eq $n.name })) { $state.msg = "Den Namen $($n.name) gibt es schon." }
-          else { [void]$heroes.Add(@{ name = $n.name; slot = $n.slot; race = $n.race; look = $(($c = @{}), ($n.look.Keys | ForEach-Object { $c[$_] = $n.look[$_] }), $c)[2] }); Save-Heroes; $team[$n.slot] = @{ mode = 'hero'; name = $n.name }; Save-Team
+          else { $copy = @{}; foreach ($x in @($n.look.Keys)) { $copy[$x] = $n.look[$x] }; [void]$heroes.Add(@{ name = $n.name; slot = $n.slot; race = $n.race; origin = $n.origin; look = $copy }); Save-Heroes; $team[$n.slot] = @{ mode = 'hero'; name = $n.name }; Save-Team
             $state.screen = 'team'; $state.slot = [array]::IndexOf($slotNames, $n.slot); $state.msg = "$($n.name) ist erstellt und im Team." } }
         'back' { $state.screen = 'start'; $state.row = 1 } } }
   }
