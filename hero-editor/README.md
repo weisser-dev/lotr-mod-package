@@ -1,0 +1,37 @@
+# Hero Editor (early version)
+
+A start menu in front of the game. Choose your team of three before you play:
+
+- **Original**: Farin, Andriel, Eradan
+- **Preset**: Gimli, Gandalf, Aragorn (needs *Legends of the North*, which you download yourself)
+- **Own hero**: the original body with a face, hair, hair colour, beard and eyes of your choice
+
+![menu](menu.jpg)
+
+Controller: LB/RB hero, up/down row, left/right value, START play, B quit. Any connected
+controller works, so two players can set up their heroes together. Keyboard: Q/E, arrows,
+Enter, Esc. The menu texts are German for now.
+
+## How it works
+
+The game stores twelve looks per hero in `res/entities/entitydefs/players/_bin/pc64/*.s2.sdf`;
+look 0 is what a **new** hero starts with. The editor writes your choice there and copies the
+original or preset model files of each hero into the game. `witn.exe` is not touched.
+
+## Setup
+
+1. Keep a copy of the unmodded game folder.
+2. Put this folder next to the game folder (or into it).
+3. Run once: `Setup.ps1 -Original <copy of the game> [-Legends "<...>\01 - INSTALL MOD"]`.
+   It collects the original files of the three heroes and, if given, the preset files.
+4. Start `HeroEditor.ps1` instead of the game (PowerShell 5.1, part of Windows).
+
+This repository contains only our own code: no game files and no files of other mods.
+
+## Limits
+
+- Applies to new heroes. An existing save keeps the look stored in it.
+- The hero selection screen and the intro video of the game still show the original heroes.
+- Tested on Steam build 25804416: Eradan with several faces and hair styles, Andriel with one
+  own look, mixed teams. Not every value has been seen in the game yet.
+- Other races (orc, Uruk, troll) are not possible yet: enemies use other skeletons than heroes.

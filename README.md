@@ -48,7 +48,7 @@ and [FX](https://www.nexusmods.com/lotrwarinthenorthle/mods/21) parts of the 4K 
 
 ## Planned
 
-A character editor for the start menu: pick your team of three from the original heroes,
+A first version of the character editor is in [hero-editor](hero-editor/): pick your team of three from the original heroes,
 presets such as Aragorn, Gandalf and Gimli, or heroes you build yourself.
 
 ## Legal
