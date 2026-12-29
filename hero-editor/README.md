@@ -58,8 +58,8 @@ This repository contains only our own code: no game files and no files of other 
     slot number.
   - A `race.json` with look numbers that have no model hides the hero's own hair, beard and eyes; the
     hero's own small eye model copied over the start armour models hides the start clothes.
-  - Seen standing in the character screen: mage and swordsman of Carn Dûm, Arwen, Frodo (with dwarf
-    proportions). Not finished: Legolas (hair and feet hidden), Agandaur (too tall), orc, Uruk.
+  - Seen standing in the character screen: mage and swordsman of Carn Dûm, an orc, an Uruk, Agandaur, Arwen, Frodo (with dwarf
+    proportions). Not finished: Legolas (hair and feet stay hidden), the barrow lord (game hangs).
     Not checked yet: fighting, cutscenes, other armour.
   - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
   No race files and no pictures from the game are part of this repository.

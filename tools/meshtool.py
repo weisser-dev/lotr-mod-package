@@ -84,7 +84,7 @@ class Model:
             fmt, count, stride = struct.unpack_from('<III', d, m + u32(d, m + 0x0c) + b * 28 + 0x10)
             size, off = struct.unpack_from('<II', d, m + u32(d, m + 0x10) + b * 8)
             skin = stride - (12 if fmt & 0x08000000 else 8)       # a colour follows the weights
-            if size != count * stride or m + off + size > len(d) or (stride not in STRIDES and count > 16):   # tiny odd buffers: placeholders
+            if size != count * stride or m + off + size > len(d) or (stride < 28 and count > 16):   # tiny odd buffers: placeholders
                 raise SystemExit('vertex buffer %d not understood: format 0x%08x, stride %d, %d vertices, %d bytes'
                                  % (b, fmt, stride, count, size))
             self.vbs.append({'format': fmt, 'count': count, 'stride': stride, 'start': m + off,
