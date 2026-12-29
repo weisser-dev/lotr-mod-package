@@ -20,13 +20,15 @@ $slots = [ordered]@{
 }
 $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialHair = 'Bart'; Eyes = 'Augen' }
 $modes = 'standard', 'preset', 'custom'
+$races = @{}   # per slot: the original race first, then every folder in races\<slot>\ (a body made of files of the game)
+foreach ($s in $slots.Keys) { $races[$s] = @($slots[$s].race) + @(Get-ChildItem (Join-Path $here "races\$s") -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) }
 
 # ---- team: load, save
 $team = @{}
-foreach ($s in $slots.Keys) { $team[$s] = @{ mode = 'standard'; name = ''; look = @{} }; foreach ($k in $slots[$s].looks.Keys) { $team[$s].look[$k] = 0 } }
+foreach ($s in $slots.Keys) { $team[$s] = @{ mode = 'standard'; name = ''; race = $slots[$s].race; look = @{} }; foreach ($k in $slots[$s].looks.Keys) { $team[$s].look[$k] = 0 } }
 if (Test-Path $cfgFile) {
   $j = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
-  foreach ($s in $slots.Keys) { if ($j.$s) { if ($j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode }
+  foreach ($s in $slots.Keys) { if ($j.$s) { if ($j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode }; if ($j.$s.race -in $races[$s]) { $team[$s].race = $j.$s.race }
       foreach ($k in $slots[$s].looks.Keys) { $n = $j.$s.look.$k; if ($n -is [int] -and $n -ge 0 -and $n -lt $slots[$s].looks[$k]) { $team[$s].look[$k] = $n } } } }
 }
 function Save-Team { $team | ConvertTo-Json -Depth 4 | Set-Content $cfgFile -Encoding UTF8 }
@@ -61,7 +63,11 @@ function Apply-Team {
       if ($team[$s].mode -eq 'preset' -and (Test-Path -LiteralPath (Join-Path $pre $r))) { $from = Join-Path $pre $r }
       Copy-Item -LiteralPath $from (Join-Path $Game $r) -Force -ErrorAction Stop }
     $def = "$defs\$($slots[$s].def).s2.sdf"
-    if ($team[$s].mode -eq 'custom') { Set-Look (Join-Path $src $def) (Join-Path $Game $def) $team[$s].look }
+    if ($team[$s].mode -eq 'custom') { Set-Look (Join-Path $src $def) (Join-Path $Game $def) $team[$s].look
+      $body = Join-Path $here "races\$s\$($team[$s].race)"
+      if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File) { $r = $f.FullName.Substring($body.Length + 1)
+          if ($files -notcontains $r) { throw "races\$s\$($team[$s].race): $r is not a file of this hero" }
+          Copy-Item -LiteralPath $f.FullName (Join-Path $Game $r) -Force -ErrorAction Stop } } }
   }
 }
 function Start-Game {   # with the command Steam passed: run it and stay until the game ends, so Steam keeps tracking it
@@ -86,17 +92,17 @@ foreach ($s in $slots.Keys) { $cols.ColumnDefinitions.Add((New-Object Windows.Co
   $bd = New-Object Windows.Controls.Border -Property @{ Margin = '24'; Padding = '18'; BorderThickness = '2'; CornerRadius = '6'; Background = '#14181d' }
   $sp = New-Object Windows.Controls.StackPanel; $bd.Child = $sp; [Windows.Controls.Grid]::SetColumn($bd, $c++); $cols.Children.Add($bd) | Out-Null; $panels[$s] = @{ border = $bd; stack = $sp } }
 $state = @{ slot = 0; row = 0; msg = '' }
-function Rows($s) { $r = @('mode'); if ($team[$s].mode -eq 'custom') { $r += @($slots[$s].looks.Keys) }; $r }
+function Rows($s) { $r = @('mode'); if ($team[$s].mode -eq 'custom') { if ($races[$s].Count -gt 1) { $r += 'race' }; $r += @($slots[$s].looks.Keys) }; $r }
 function Render {
   $names = @($slots.Keys)
   for ($i = 0; $i -lt 3; $i++) { $s = $names[$i]; $p = $panels[$s]; $d = $slots[$s]; $active = $i -eq $state.slot
     $p.border.BorderBrush = if ($active) { '#d8b45a' } else { '#2a3038' }; $p.stack.Children.Clear()
     $who = switch ($team[$s].mode) { 'standard' { $d.hero } 'preset' { $d.preset } default { 'Eigener Held' } }
     $p.stack.Children.Add((Text $d.title 24 '#9aa3ad')) | Out-Null; $p.stack.Children.Add((Text $who 40 '#f0e6c8')) | Out-Null
-    $p.stack.Children.Add((Text $(if ($team[$s].mode -eq 'preset') { 'Legende' } else { $d.race }) 22 '#7d8792')) | Out-Null
+    $p.stack.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'custom' { $team[$s].race } default { $d.race } }) 22 '#7d8792')) | Out-Null
     $rows = @(Rows $s)
     for ($r = 0; $r -lt $rows.Count; $r++) { $k = $rows[$r]
-      $t = if ($k -eq 'mode') { 'Held:   ' + @{ standard = 'Original'; preset = 'Preset'; custom = 'Selbst erstellt' }[$team[$s].mode] } else { '{0}:   {1} / {2}' -f $labels[$k], ($team[$s].look[$k] + 1), $d.looks[$k] }
+      $t = if ($k -eq 'mode') { 'Held:   ' + @{ standard = 'Original'; preset = 'Preset'; custom = 'Selbst erstellt' }[$team[$s].mode] } elseif ($k -eq 'race') { "Rasse:   $($team[$s].race)" } else { '{0}:   {1} / {2}' -f $labels[$k], ($team[$s].look[$k] + 1), $d.looks[$k] }
       $sel = $active -and $r -eq $state.row
       $p.stack.Children.Add((Text $(if ($sel) { "◄   $t   ►" } else { $t }) 26 $(if ($sel) { '#ffffff' } else { '#9aa3ad' }))) | Out-Null } }
   $foot.Text = if ($state.msg) { $state.msg } else { 'LB / RB  Held wechseln      ▲ ▼  Zeile      ◄ ►  ändern      START  Spielen      B  Beenden' }
@@ -110,6 +116,7 @@ function Act($a) {
     'down' { $state.row = ($state.row + 1) % $rows.Count }
     { $_ -in 'left', 'right' } { $step = if ($a -eq 'left') { -1 } else { 1 }; $k = $rows[$state.row]
       if ($k -eq 'mode') { $team[$s].mode = $modes[([array]::IndexOf($modes, $team[$s].mode) + $step + 3) % 3] }
+      elseif ($k -eq 'race') { $n = $races[$s].Count; $team[$s].race = $races[$s][([array]::IndexOf($races[$s], $team[$s].race) + $step + $n) % $n] }
       else { $n = $slots[$s].looks[$k]; $team[$s].look[$k] = ($team[$s].look[$k] + $step + $n) % $n } }
     'play' { $ok = $false; try { Save-Team; Apply-Team; $ok = $true } catch { $state.msg = "Fehler: $($_.Exception.Message)" }; if ($ok) { $state.play = $true; $w.Close() } }
     'quit' { Save-Team; $w.Close() }

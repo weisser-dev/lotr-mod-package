@@ -36,4 +36,6 @@ This repository contains only our own code: no game files and no files of other 
 - The hero selection screen and the intro video of the game still show the original heroes.
 - Tested on Steam build 25804416: Eradan with several faces and hair styles, Andriel with one
   own look, mixed teams, start through Steam. Not every value has been seen in the game yet.
-- Other races (orc, Uruk, troll) are not possible yet: enemies use other skeletons than heroes.
+- Other races are an experiment. The editor offers every folder in `races\<slot>\<name>\` as a race
+  for an own hero, but enemy models do not fit the hero skeleton yet: an Uruk comes out badly
+  distorted, a warrior of Carn Dûm nearly fits. No race files are part of this repository.
