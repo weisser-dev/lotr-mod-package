@@ -90,6 +90,17 @@ function Set-Armour($s, $fixed, $step) {
     $eyes = Get-ChildItem (Join-Path $vanilla "$s\res\characters\players\$($figure[$s])\figure\eyes") -Recurse -Filter *.mdl | Select-Object -First 1
     foreach ($f in $models) { Copy-Item -LiteralPath $eyes.FullName $f.FullName -Force -ErrorAction Stop } }
 }
+# Base stats of a new hero (Strength, Will, Dexterity, Stamina): four floats in the hero definition, 8 bytes apart.
+# Place and original values are those of Steam build 25804416; anything else is left alone.
+$statAt = @{ warrior = @{ at = 0xcf908; was = 12, 10, 9, 11 }; mage = @{ at = 0xd14e8; was = 10, 12, 11, 9 }; ranger = @{ at = 0xd1e8c; was = 11, 9, 12, 10 } }
+function Set-Stats($s, $file, $stats) {
+  if (-not $stats) { return }
+  $b = [IO.File]::ReadAllBytes($file); $at = $statAt[$s].at; $i = 0
+  foreach ($k in 'str', 'int', 'agi', 'vit') { if ([BitConverter]::ToSingle($b, $at + 8 * $i) -ne $statAt[$s].was[$i]) { return }; $i++ }
+  $i = 0; foreach ($k in 'str', 'int', 'agi', 'vit') { $v = $stats.$k
+    if ($null -ne $v -and [single]$v -ge 5 -and [single]$v -le 20) { [Array]::Copy([BitConverter]::GetBytes([single]$v), 0, $b, $at + 8 * $i, 4) }; $i++ }
+  [IO.File]::WriteAllBytes($file, $b)
+}
 function Apply-Team {
   if (Get-Process witn -ErrorAction SilentlyContinue) { throw 'Das Spiel läuft noch.' }
   foreach ($s in $slots.Keys) {
@@ -109,6 +120,7 @@ function Apply-Team {
       $info = Join-Path $body 'race.json'   # optional: looks this body forces, e.g. a number without a model hides the hero's own hair
       if (Test-Path $info) { $forced = (Get-Content $info -Raw -Encoding UTF8 | ConvertFrom-Json).look; foreach ($k in @($look.Keys)) { if ($null -ne $forced.$k) { $look[$k] = [int]$forced.$k } } }
       Set-Look (Join-Path $src $def) (Join-Path $Game $def) $look
+      Set-Stats $s (Join-Path $Game $def) (Race-Info $s).stats
       if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File -Exclude race.json, race.off) { $r = $f.FullName.Substring($body.Length + 1)
           if ($files -notcontains $r) { throw "races\$s\$($h.race): $r is not a file of this hero" }
           Copy-Item -LiteralPath $f.FullName (Join-Path $Game $r) -Force -ErrorAction Stop } } }

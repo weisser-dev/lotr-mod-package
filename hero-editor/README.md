@@ -66,5 +66,10 @@ This repository contains only our own code: no game files and no files of other 
     the game's models in `armour-original\<slot>`; they are put back when the slot gets another hero.
     Seen: the game runs with all armour of the three body types replaced, and the models come back.
     Not seen yet: putting on another piece in the game.
+  - `"stats": { "str": 14, "int": 8, "agi": 9, "vit": 11 }` in `race.json` sets the base stats of a
+    new hero (Strength, Will, Dexterity, Stamina; the original heroes have 42 points in total). The
+    editor writes them into the hero definition of Steam build 25804416 and leaves any other build
+    alone. [`sdftool.py`](../tools/sdftool.py) reads and patches the game's `.s2.sdf` definitions.
+    Written and deployed, not yet seen in the game.
   - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
   No race files and no pictures from the game are part of this repository.
