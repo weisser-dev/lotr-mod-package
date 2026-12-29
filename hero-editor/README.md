@@ -1,16 +1,21 @@
 # Hero Editor (early version)
 
-A start menu in front of the game. Choose your team of three before you play:
+A start menu in front of the game, in three screens:
 
-- **Original**: Farin, Andriel, Eradan
-- **Preset**: Gimli, Gandalf, Aragorn (needs *Legends of the North*, which you download yourself)
-- **Own hero**: the original body with a face, hair, hair colour, beard and eyes of your choice
+- **Start**: play, create a new hero, quit.
+- **Create a new hero**: class, name, face, hair, hair colour, beard and eyes. The hero is saved.
+- **Choose your companions**: for each of the three places pick the original hero (Farin, Andriel,
+  Eradan), the preset (Gimli, Gandalf, Aragorn; needs *Legends of the North*, which you download
+  yourself) or one of your own heroes.
 
 ![menu](menu.jpg)
 
-Controller: LB/RB hero, up/down row, left/right value, START play, B quit. Any connected
-controller works, so two players can set up their heroes together. Keyboard: Q/E, arrows,
-Enter, Esc. The menu texts are German for now.
+Controller: stick or d-pad to move, A or START to confirm, B back, LB/RB place, Y deletes an own
+hero. Any connected controller works, so two players can set up their heroes together. Keyboard:
+arrows, Enter, Esc, Del; a name can be typed. The menu texts are German for now.
+
+Preview pictures are optional and not part of this repository: put your own screenshots into
+`previews\<hero>.jpg` (own heroes: `previews\heroes\<name>.jpg`).
 
 ## How it works
 
