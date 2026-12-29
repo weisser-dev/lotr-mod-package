@@ -1,0 +1,129 @@
+﻿# WitnWeapons.ps1 - another look for the start weapons of the team (PowerShell port of ui-work/startweapons.py).
+# An item gets the look of another item: column "graphic" in named_weapon_data.s2.stf, the cell (place and length of the
+# text) is copied, the file keeps its size. Damage, name and requirements stay. race.json of a figure:
+#   "weapons": { "w2_001": "axe2_orc_barbed", "xb_001": "xbow_orc_spiked" }
+# Dot-source it from HeroEditor.ps1 (needs Write-Log and Write-Whole).
+$WitnSlotItems = @{ warrior = 'w2_001', 'xb_001', 'cinematic_axe'; mage = 'st_003', 'cinematic_staff'; ranger = 's2_002', 'bw_002', 'cinematic_sword' }
+# look -> model folder below res\equipment\weapons (from gamedata\items\loottable.s2.sdf, build 25804416), for the 3D preview
+$WitnLookModels = @{}
+foreach ($pair in (-split @'
+bow_hum01=bows/bow_bow_02-ranger_gen_1 bow_hum_banded=bows/bow_bow_03-banded_gen_1 bow_hum_long=bows/bow_bow_04-long_gen_1
+bow_hum_short=bows/bow_bow_05-short_gen_1 bow_hum_horn=bows/bow_bow_06-horn_gen_1 bow_hum_rohan=bows/bow_bow_16-rohan_gen_1
+bow_elf_hunting=bows/bow_bow_01-hunting_elf_1 bow_elf_long=bows/bow_bow_07-long_elf_1 bow_elf_rcurv=bows/bow_bow_08-rcurv_elf_1
+bow_elf_arwen=bows/bow_bow_12-arwen_elf_1 bow_elf_army1=bows/bow_bow_13-army_elf_1 bow_elf_army2=bows/bow_bow_13-army_elf_2
+bow_elf_mwood=bows/bow_bow_14-mwood_elf_1 bow_elf_lorien=bows/bow_bow_15-lorien_elf_1 bow_dwf_rcurv=bows/bow_bow_09-rcurv_dwf_1
+bow_orc_bladed=bows/bow_bow_10-blad_orc_1 bow_orc_rcurv=bows/bow_bow_11-rcurv_orc_1 xbow_hum01=xbows/xbow_xbow_01-single_gen_1
+xbow_hum02=xbows/xbow_xbow_01-single_gen_2 xbow_hum03=xbows/xbow_xbow_01-single_gen_3 xbow_dwf01=xbows/xbow_xbow_02-med_dwf_1
+xbow_orc_spiked=xbows/xbow_xbow_orc_mordor_1 stf_hum01=staff_staff_01-med_gen_1 stf_hum02=staff_staff_01-med_gen_2 stf_hum03=staff_staff_01-med_gen_3
+stf_elf_prong=staff_staff_03-pronged_elf_1 stf_elf_shaped=staff_staff_05-flanged_elf_1 stf_elf_winged=staff_staff_04-winged_elf_1
+stf_elf_hooked=staff_staff_02-hooked_elf_1 stf_orc_bladed=staff_staff_10-bladed_orc_1 stf_orc_skull=staff_staff_06-skull_orc_1
+stf_orc_flanged=staff_staff_07-flanged_orc_1 stf_orc_spiked=staff_staff_08-spiked_orc_1 stf_orc_ring=staff_staff_09-ring_orc_1
+stf_orc_jaw=staff_staff_11-jaw_orc_1 stf_elf_twist=staff_staff_12-twist_elf_1 stf_hum_horse=staff_staff_13-horse_gen_1
+stf_dwf_red=staff_staff_20-red_dwf_1 stf_dwf_blue=staff_staff_21-blue_dwf_1 stf_dwf_gold=staff_staff_22-gold-dwf_1
+stf_elf_epic=staff_staff_24-gold_elf_1 ham1_hum01=1hw_hmr_01-med_gen_1 ham1_hum02=1hw_hmr_01-med_gen_2 ham1_hum03=1hw_hmr_01-med_gen_3
+ham1_hum_pick=1hw_hmr_05-pick_gen_1 ham1_elf_hand=1hw_hmr_06-hand_elf_1 ham1_orc_riveted=1hw_hmr_02-riveted_orc_1 ham1_orc_maul=1hw_hmr_03-maul_orc_1
+ham1_orc_sledge=1hw_hmr_04-sledge_orc_1 mace1_hum_flanged1=1hw_mace_01-flanged_gen_1 mace1_hum_cudgel1=1hw_mace_04-cudgel_gen_1
+mace1_hum_club=1hw_club_01-med_gen_1 mace1_hum_winged=1hw_mace_05-winged_gen_1 mace1_hum_scal=1hw_mace_06-scalloped_gen_1
+mace1_hum_flanged2=1hw_mace_07-flanged_gen_1 mace1_hum_spiked=1hw_mace_08-spiked_gen_1 mace1_hum_cudgel2=1hw_mace_09-cudgel_gen_1
+mace1_dwf_flanged=1hw_mace_13-flanged_dwf_1 mace1_dwf_solid=1hw_mace_14-solid_dwf_1 mace1_elf_hooked=1hw_mace_10-hooked_elf_1
+mace1_elf_flanged=1hw_mace_11-flanged_elf_1 mace1_elf_carved=1hw_mace_12-carved_elf_1 mace1_orc_pine=1hw_mace_15-spiked_orc_1
+axe1_hum_wood=1hw_axe_06-wood_gen_1 axe1_hum_spiked=1hw_axe_07-spiked_gen_1 axe1_hum_leaf=1hw_axe_08-leaf_gen_1
+axe1_hum_hooked=1hw_axe_09-hooked_gen_1 axe1_dwf_med=1hw_axe_05-med_dwf_2 axe1_dwf_hook=1hw_axe_14-hook_dwf_1 axe1_dwf_spike=1hw_axe_15-spik_dwf_1
+axe1_dwf_hawk=1hw_axe_16-hawk_dwf_1 axe1_dwf_engraved=1hw_axe_17-hors_gen_1 axe1_dwf_battle1=1hw_axe_11-battle_dwf_1
+axe1_dwf_battle2=1hw_axe_11-battle_dwf_2 axe1_elf_swift1=1hw_axe_10-swift_elf_1 axe1_elf_bearded1=1hw_axe_10-swift_elf_2
+axe1_orc_wicked1=1hw_axe_12-wicked_orc_1 axe1_orc_wicked2=1hw_axe_12-wicked_orc_2 axe1_hum_undead=1hw_axe_undead_1 axe1_hum01=1hw_axe_02-deadly_gen_1
+swd1_hum01=1hw_sword_01-med_gen_1 swd1_hum03=1hw_sword_02-long_gen_1 swd1_hum_needle=1hw_sword_07-needle_gen_1 swd1_hum_gen=1hw_sword_08-med_gen_1
+swd1_hum_leaf=1hw_sword_14-leaf_gen_1 swd1_hum_spey=1hw_sword_13-spey_gen_1 swd1_hum_cutlass=1hw_sword_11-cutlass_gen_1
+swd1_hum_ornate=1hw_sword_10-ornate_gen_1 swd1_hum_blunt=1hw_sword_09-blunt_gen_1 swd1_hum_dirk=1hw_sword_12-dirk_gen_1
+swd1_hum_bmir=1hw_sword_24-bmir_gen_1 swd1_hum_dthor=1hw_sword_25-dthor_gen_1 swd1_hum_sabre=1hw_sword_26-lin_gen_1
+swd1_hum_eomr=1hw_sword_27-omr_gen_1 swd1_hum_eowyn=1hw_sword_28-eowyn_gen_1 swd1_hum_fimr=1hw_sword_29-fmir_gen_1
+swd1_hum_gondor=1hw_sword_30-gon_gen_1 swd1_hum_isildur=1hw_sword_32-isi_gen_1 swd1_hum_rohan=1hw_sword_33-rohan_gen_1
+swd1_hum_thden=1hw_sword_34-thden_g_1 swd1_hum_royal=1hw_sword_04-royal_gen_1 swd1_hum_royalwing=1hw_sword_04-royal_gen_2
+swd1_elf01=1hw_sword_06-curved_elf_2 swd1_elf_sabre=1hw_sword_15-sabre_elf_1 swd1_elf_knife=1hw_sword_17-knife_elf_1
+swd1_elf_long=1hw_sword_16-long_elf_1 swd1_elf_arw=1hw_sword_23-arw_elf_1 swd1_elf_haldir=1hw_sword_31-haldi_elf_1
+swd1_dwf_broad=1hw_sword_18-broad_dwf_1 swd1_dwf_short=1hw_sword_19-short_dwf_1 swd1_orc_hooked=1hw_sword_20-hooked_orc_1
+swd1_orc_falch=1hw_sword_21-falchion_orc_1 swd1_hum04=1hw_sword_03-broad_gen_1 swd1_sting=sting swd1_orc_goblin=1hw_sword_goblin_1
+swd2_humDK=2hs_sword_01-med_gen_2 swd2_hum01=2hs_sword_05-long_undead_1 swd2_hum_rohan=2hs_sword_11-rohan_gen_2
+swd2_hum_claym=2hs_sword_12-claymore_gen_2 swd2_humAragorn=2hs_sword_02-bas_gen_1 swd2_hum_flamb=2hs_sword_13-flamberge_gen_2
+swd2_hum_bast=2hs_sword_02-bas_gen_2 swd2_elfScimitar=2hs_sword_04-great_elf_2 swd2_elf_war1=2hs_sword_10-war_elf_2
+swd2_elf_war2=2hs_sword_10-war_elf_3 swd2_dwf_great1=2hs_sword_07-great_dwf_1 swd2_dwf_great2=2hs_sword_07-great_dwf_2
+swd2_orc_hook=2hs_sword_08-hooked_orc_2 swd2_orc_sabre=2hs_sword_09-sabre_orc_2 swd2_orc_champ=2hs_sword_14-champ_orc_1 swd2_anduril=anduril
+swd2_hum_barrow=2hs_sword_barrow_soldier_1 swd2_orc_spike=2hs_sword_orc_mordor_1 swd2_orc_dblspike=2hs_sword_orc_mordor_2
+swd2_epic=2hs_sword_32-isi_gen_1 ham2_hum_pick=2hw_hmr_05-pick_gen_1 ham2_hum_brick1=2hw_hmr_01-med_gen_1 ham2_hum_brick2=2hw_hmr_01-med_gen_2
+ham2_hum_brick3=2hw_hmr_01-med_gen_3 ham2_dwf_maul=2hw_hmr_01-maul_dwf_1 ham2_elf_hand=2hw_hmr_06-hand_elf_1 ham2_orc_sledge=2hw_hmr_04-sledge_orc_1
+ham2_orc_maul=2hw_hmr_03-maul_orc_1 ham2_orc_riveted=2hw_hmr_02-riveted_orc_1 ham2_orc_breaker=2hw_hmr_01_breaker_1 ham2_dwf_ram=2hw_hmr_ram_1
+mace2_hum_spiked=2hw_mace_08-spiked_gen_1 mace2_hum_flanged=2hw_mace_07-flanged_gen_1 mace2_hum_cudgel=2hw_mace_09-cudgel_gen_1
+mace2_hum_scal=2hw_mace_06-scalloped_gen_1 mace2_hum_winged=2hw_mace_05-winged_gen_1 mace2_hum_spiked2=2hw_mace_10-spiked_gen_1
+mace2_hum_flanged2=2hw_mace_11-flan_gen_1 mace2_hum_club=2hw_mace_12-club_gen_1 mace2_hum_baton=2hw_mace_13-baton_gen_1
+mace2_hum_flanged3=2hw_mace_01-flanged_gen_1 mace2_hum_cudgel2=2hw_mace_04-cudgel_gen_1 mace2_hum_club2=2hw_club_01-med_gen_1
+mace2_dwf_flange=2hw_mace_02-flanged_dwf_1 mace2_dwf_solid=2hw_mace_14-solid_dwf_1 mace2_dwf_flange2=2hw_mace_13-flanged_dwf_1
+mace2_dwf_tabbed=2hw_mace_01-tabbd_dwf_1 mace2_dwf_club=2hw_mace_03-club_dwf_1 mace2_dwf_oval=2hw_mace_05-oval_dwf_1
+mace2_dwf01=2hw_mace_04-great_dwf_2 mace2_elf_carved=2hw_mace_12-carved_elf_1 mace2_elf_hooked=2hw_mace_10-hooked_elf_1
+mace2_elf_flanged=2hw_mace_11-flanged_elf_1 mace2_elf_winged=2hw_mace_06-win_elf_1 mace2_elf_crown=2hw_mace_07-cro_elf_1
+mace2_elf_spike=2hw_mace_08-bladed_elf_1 mace2_elf_ball=2hw_mace_09-bal_elf_1 mace2_orc_pine=2hw_mace_15-spiked_orc_1
+mace2_orc_flanged=2hw_mace_14-fla_orc_1 mace2_orc_toothed=2hw_mace_15-toothed_orc_1 mace2_orc_spikebat=2hw_mace_16-spiked_orc_1
+mace2_orc_jaw=2hw_mace_17-jaw_orc_1 mace2_orc_chained=2hw_mace_18-chained_orc_1 axe2_hum_hooked=2hw_axe_09-hooked_gen_1
+axe2_hum_leaf=2hw_axe_08-leaf_gen_1 axe2_hum_spiked=2hw_axe_07-spiked_gen_1 axe2_hum_wood=2hw_axe_06-wood_gen_1 axe2_dwf_broad1=2hw_axe_03-broad_dwf_1
+axe2_dwf_broad2=2hw_axe_03-broad_dwf_2 axe2_dwf_halberd1=2hw_axe_05-halberd_gen_1 axe2_dwf_halberd2=2hw_axe_05-halberd_gen_2
+axe2_dwf01=2hw_axe_02-long_dwf_2 axe2_dwf_battle1=2hw_axe_11-battle_dwf_1 axe2_dwf_battle2=2hw_axe_11-battle_dwf_2
+axe2_dwf_double1=2hw_axe_04-double_dwf_1 axe2_dwf_double2=2hw_axe_04-double_dwf_2 axe2_dwf_med=2hw_axe_05-med_dwf_2
+axe2_dwf_hook=2hw_axe_14-hook_dwf_1 axe2_dwf_spike=2hw_axe_15-spik_dwf_1 axe2_dwf_hawk=2hw_axe_16-hawk_dwf_1 axe2_dwf_engraved=2hw_axe_17-hors_gen_1
+axe2_dwf_gimli=2hw_axe_08-gimli_dwf_1 axe2_dwf_spike2=2hw_axe_09-wal_dwf_1 axe2_dwf_double3=2hw_axe_11-double_dwf_1
+axe2_elf_swift1=2hw_axe_10-swift_elf_1 axe2_elf_bearded1=2hw_axe_10-swift_elf_2 axe2_elf_bearded2=2hw_axe_06-swift_elf_1
+axe2_elf_swift2=2hw_axe_06-swift_elf_2 axe2_orc_wicked1=2hw_axe_12-wicked_orc_1 axe2_orc_wicked2=2hw_axe_12-wicked_orc_2
+axe2_orc_barbed=2hw_axe_07-barbed_orc_2
+'@)) { $k, $v = $pair.Split('='); $WitnLookModels[$k] = $v }
+
+function Preview-Weapons($slot, $weapons) {   # --weapon values of export3d.py for a figure on this slot; just the class = its usual start weapons
+  if (-not $weapons) { return $slot }
+  $hands = @()   # per hand: item, bone, model when the item keeps its look
+  switch ($slot) {
+    'warrior' { $hands = , @('w2_001', 'r', '2hw_axe_02-long_dwf_2') }
+    'mage' { $hands = , @('st_003', 'r', 'staff_staff_01-med_gen_1') }
+    'ranger' { $hands = @('s2_002', 'r', '2hs_sword_02-bas_gen_1'), @('bw_002', 'l', 'bows/bow_bow_02-ranger_gen_1') } }
+  $known = 0; $list = @(foreach ($h in $hands) { $model = $h[2]; $look = "$($weapons.($h[0]))"
+      if ($look -and $WitnLookModels[$look]) { $model = $WitnLookModels[$look]; $known++ }
+      "equipment/weapons/$model@$($h[1])" })
+  if ($known) { $list } else { $slot }
+}
+
+function Get-WitnHash([byte[]]$bytes) { $sha = [Security.Cryptography.SHA1]::Create(); try { [BitConverter]::ToString($sha.ComputeHash($bytes)) } finally { $sha.Dispose() } }
+# .stf: pointers count from byte 0x80; a text cell is pointer (8 bytes) + length (8 bytes)
+function Get-StfText([byte[]]$d, [int]$o) {
+  $p = 0x80 + [BitConverter]::ToInt32($d, $o); $n = [BitConverter]::ToInt32($d, $o + 8)
+  $end = [Array]::IndexOf($d, [byte]0, $p, $n); if ($end -ge 0) { $n = $end - $p }
+  [Text.Encoding]::UTF8.GetString($d, $p, $n)
+}
+function Set-StfLooks([byte[]]$d, [hashtable]$looks) {   # changes $d in place, returns what was done
+  $cols = [BitConverter]::ToInt32($d, 0x80 + 0x28); $colAt = [BitConverter]::ToInt32($d, 0x80 + 0x20); $g = -1
+  for ($i = 0; $i -lt $cols; $i++) { if ((Get-StfText $d (0x80 + $colAt + 24 * $i)) -ceq 'graphic') { $g = $i; break } }
+  if ($g -lt 0) { throw 'named_weapon_data: no column graphic' }
+  $count = [BitConverter]::ToInt32($d, 0x80 + 0x38); $rowAt = [BitConverter]::ToInt32($d, 0x80 + 0x30); $rows = @{}; $have = @{}
+  for ($i = 0; $i -lt $count; $i++) {
+    $first = 0x80 + [BitConverter]::ToInt32($d, 0x80 + $rowAt + 16 * $i); $cell = $first + 16 * $g   # cell 0 = item id
+    $rows[(Get-StfText $d $first)] = $cell; $t = Get-StfText $d $cell
+    if (-not $have.ContainsKey($t)) { $c = New-Object byte[] 16; [Array]::Copy($d, $cell, $c, 0, 16); $have[$t] = $c } }
+  foreach ($item in $looks.Keys) { $look = "$($looks[$item])"
+    if (-not $rows.ContainsKey($item) -or -not $have.ContainsKey($look)) { Write-Log "start weapons: unknown item or look: $item=$look"; continue }
+    [Array]::Copy($have[$look], 0, $d, $rows[$item], 16); "$item=$look" }
+}
+
+function Set-StartWeapons {   # -Looks @{ item = look }; empty = the original table. -Orig: folder for the kept original.
+  param([string]$Game, [string]$Orig, [hashtable]$Looks = @{})
+  $rel = 'res\gamedata\items\_bin\pc64\named_weapon_data.s2.stf'
+  $live = Join-Path $Game $rel; $keep = Join-Path $Orig $rel; $mine = "$keep.written"   # hashes of everything we wrote
+  if (-not (Test-Path -LiteralPath $live)) { return 'start weapons: no weapon table in the game' }
+  $data = [IO.File]::ReadAllBytes($live); $now = Get-WitnHash $data
+  $ours = @(if (Test-Path -LiteralPath $mine) { Get-Content -LiteralPath $mine })
+  # a file that is neither the kept one nor one of ours came from a mod or a game update: it is the new original
+  if ($ours -notcontains $now) {
+    if (-not (Test-Path -LiteralPath $keep) -or (Get-WitnHash ([IO.File]::ReadAllBytes($keep))) -ne $now) { Write-Whole $keep $data; Write-Log "start weapons: original of the weapon table kept" } }
+  if (-not (Test-Path -LiteralPath $keep)) { throw "start weapons: the weapon table is changed and its original is missing ($keep)" }
+  $data = [IO.File]::ReadAllBytes($keep); $done = @()
+  if ($Looks.Count) { $done = @(Set-StfLooks $data $Looks) }
+  $new = Get-WitnHash $data
+  if ($new -eq $now) { return "start weapons: unchanged $($done -join ' ')" }
+  if ($done.Count) { Add-Content -LiteralPath $mine -Value $new }   # before the move, so a broken run is still recognised
+  Write-Whole $live $data
+  "start weapons: $(if ($done.Count) { $done -join ' ' } else { 'original' })"
+}

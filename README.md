@@ -33,19 +33,17 @@ later chapters and online play are not tested.
 Not installed yet, on our list: the [Environments](https://www.nexusmods.com/lotrwarinthenorthle/mods/18)
 and [FX](https://www.nexusmods.com/lotrwarinthenorthle/mods/21) parts of the 4K remaster.
 
-## Figures in their own size
+## Hero Editor
 
-A hero slot gives every figure the size of its hero: the warrior slot is dwarf sized, the ranger a man, the mage a woman.
-Big orcs looked squashed there and hobbits stretched. A figure folder may therefore bring its own skeleton and animations:
+[hero-editor/](hero-editor/) is a start menu in front of the game: pick your team of three from the standard heroes,
+legends such as Gandalf, Aragorn and Gimli, other figures of the game or heroes you build yourself, each in one class
+([figures.md](figures.md)). The chosen names appear in the game's texts, figures start with their own weapons, the lobby
+shows a picture of the team and the intro can be skipped (all seen in the game). Figures can have their own size with
+fitted skeletons and re-encoded animations. Motion transplant, the back carry of long weapons and editing own heroes are
+experimental; the [Hero Editor README](hero-editor/README.md) has the details, the known limits and explains how to build
+figures from your own game files. Changes: [CHANGELOG.md](CHANGELOG.md).
 
-1. `tools/sklscale.py HERO.skl OUT.skl --fit FIGURE.skl` gives the hero skeleton the bone lengths of the figure.
-2. `tools/refit.py` binds the figure's model to that skeleton (`tools/mdlscale.py` shrinks a model first, if wanted).
-3. `tools/animscale.py HERO.skl OUT.skl ANIMATIONS-IN ANIMATIONS-OUT` re-encodes the hero's clips for the new bone lengths.
-
-The Hero Editor copies skeleton and animations together with the model and puts the originals back when the team changes.
-Seen in the game (movement test in Fornost): Azog and Bolg at full size, hobbits at hobbit height, Agandaur, Arwen and
-Elrond on the mage. The fitted Carn Dum summoner crashed while loading and stays on the plain hero skeleton.
-Cutscenes, doorways and the camera for 2.7 m figures are not checked yet.
+![the own team in the game's lobby](hero-editor/lobby.jpg)
 
 ## Installer and Mod Manager
 
@@ -68,11 +66,6 @@ you; the installer lists their pages.
 - **ReShade depth** needs `RESHADE_DEPTH_INPUT_IS_REVERSED=0` and "copy depth buffer before
   clear operations" in this game.
 - A Steam update or "verify files" removes file-based mods; install them again afterwards.
-
-## Planned
-
-A first version of the character editor is in [hero-editor](hero-editor/): pick your team of three from the original heroes,
-presets such as Aragorn, Gandalf and Gimli, or heroes you build yourself.
 
 ## Legal
 

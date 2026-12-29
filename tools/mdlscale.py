@@ -8,7 +8,7 @@ Use: refit.py only moves the joints to the hero's places, the flesh around them 
 a 2 m skeleton therefore gets short limbs of full thickness (squashed). Scaled first, its thickness fits the new
 length. Bounds, mesh spheres and boxes, hard points and physics shapes keep their old (larger) values."""
 import os, struct, sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import meshtool
 def main(src, out, f):
     data = bytearray(open(src, 'rb').read()); mdl = meshtool.Model(bytes(data)); n = 0

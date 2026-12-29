@@ -31,7 +31,7 @@ file changes; its length stays the same.
 
 Texture file: 128-byte header, then at 128: +12 u8 format (0 = DXT1), +20 u16
 width, +22 u16 height, +28 u16 levels, +32 u32 -> table of (u32 size, u32
-offset) per level, offsets from 128 (same as preview3d/README.md).
+offset) per level, offsets from 128 (same as ../hero-editor/PREVIEW3D.md).
 """
 import os
 import struct

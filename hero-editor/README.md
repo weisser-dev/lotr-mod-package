@@ -1,118 +1,201 @@
-# Hero Editor (early version)
+# Hero Editor
 
-A start menu in front of the game, in three screens:
+A start menu in front of the game: choose the team of three, manage your own heroes, play. The menu texts are German.
+It works on the files of the game you own; this repository contains only our own code.
 
-- **Start**: play, create a new hero, quit.
-- **Create a new hero**: class, name, origin, face, hair, hair colour, beard and eyes, with a
-  picture of the chosen option if you have made the pictures. The hero is saved.
-- **Choose your companions**: for each of the three places pick the original hero (Farin, Andriel,
-  Eradan), the preset (Gimli, Gandalf, Aragorn; needs *Legends of the North*, which you download
-  yourself) or one of your own heroes.
+Status words used below: **seen** = seen working in the game or on the desktop; **experimental** = written and checked
+against the files, but not confirmed in the game.
 
 ![menu](menu.jpg)
 
 ![create](create.jpg)
 
-Controller: stick or d-pad to move, A or START to confirm, B back, LB/RB place, Y deletes an own
-hero. Any connected controller works, so two players can set up their heroes together. Keyboard:
-arrows, Enter, Esc, Del; a name can be typed. The menu texts are German for now.
+*(The two pictures show the first version of the menu.)*
 
-Preview pictures are optional and not part of this repository: put your own screenshots into
-`previews\<hero>.jpg` (own heroes: `previews\heroes\<name>.jpg`, options:
-`previews\<warrior|mage|ranger>\<Skin|Hair|HairColor|FacialHair|Eyes>-<number from 0>.jpg`).
-The game has its own appearance dialog; [`tools/luatool.py`](../tools/luatool.py) with
-[`tools/example_wrap_bree.lua`](../tools/example_wrap_bree.lua) opens it in Bree, which is how the
-option pictures were taken.
+![the own team in the game's lobby](lobby.jpg)
 
-## How it works
+*The game's lobby with the picture of the chosen team (account name painted out).*
 
-The game stores twelve looks per hero in `res/entities/entitydefs/players/_bin/pc64/*.s2.sdf`;
-look 0 is what a **new** hero starts with. The editor writes your choice there and copies the
-original or preset model files of each hero into the game. `witn.exe` is not touched.
+## The menu
+
+- **Spielen** (play): pick the three companions, then start.
+- **Eigene Helden** (own heroes): list, edit, create and delete your heroes.
+- **Beenden** (quit).
+
+Three terms:
+
+- **Standardheld**: the game's own hero (Farin, Andriel, Eradan). Their names and titles stay as the game has them.
+- **Legende**: a known figure offered ready-made (Gimli, Gandalf, Aragorn from *Legends of the North*, which you
+  download yourself, or a figure whose `race.json` says `"legend": true`).
+- **Vorlage**: the body an own hero is built on. An own hero has class, people, template, name, origin and, on the
+  class's own body, face, hair, beard and eyes. The class of a saved hero is fixed.
+
+One class per figure, and no name twice in a team: see [figures.md](../figures.md).
+
+**Seen**: main menu, own-hero list and team screen on the desktop; an earlier version with team and creation screen with
+two controllers, keyboard and the start through Steam; the menu coming back after the game ended (seen once).
+**Experimental**: editing and deleting own heroes.
+
+| Screen | Controller | Keyboard |
+|---|---|---|
+| Main menu | up/down select, A or START confirm, B quit | arrows, Enter, Esc |
+| Team (Wähle deine Gefährten) | LB/RB place, left/right figure, up/down legend name, A or START play, B back | Q/E, arrows, Enter, Esc |
+| Own heroes | up/down select, A or START edit, X new, Y delete, B back | arrows, Enter, N or Insert, Del, Esc |
+| Delete question | A or START yes, B no | Enter, Esc |
+| Create / edit | up/down row, left/right change, A or START save, B cancel | arrows, Enter, Esc; letters and Backspace on the name row |
+| Error shown | B | Esc |
+
+Heroes are created before the game starts, not inside the running game. The menu is back the next time you start the
+game, after the previous session has ended.
 
 ## Setup
 
 1. Keep a copy of the unmodded game folder.
-2. Put this folder next to the game folder (or into it).
-3. Run once: `Setup.ps1 -Original <copy of the game> [-Legends "<...>\01 - INSTALL MOD"]`.
-   It collects the original files of the three heroes and, if given, the preset files.
-4. Run `Hook.ps1` once. It sets the Steam launch option of the game to
-   `"<this folder>\start.cmd" %command%`, so the menu appears every time the game starts.
-   `Hook.ps1 -Remove` undoes it. If the editor ever fails, the game starts as usual.
+2. Put this folder next to the game folder (or into it), e.g. below
+   `...\steamapps\common\`. The [installer](../installer) does this for you.
+3. Run once: `Setup.ps1 -Original <copy of the game> [-Legends "<...>\01 - INSTALL MOD"] [-GimliFix <folder>]`.
+   It collects the original files the editor replaces. A warning about the missing `intro-skip\...bik` is expected
+   until you make that file (see below).
+4. Optional: `HeroEditor.ps1 -Export3D` builds all 3D previews now.
+5. Run `Hook.ps1` once. It sets the Steam launch option of the game to `"<this folder>\start.cmd" %command%`, so the
+   menu appears at every start. `Hook.ps1 -Remove` undoes it. If the editor fails, the game starts as usual.
 
-This repository contains only our own code: no game files and no files of other mods.
+Problems are written to `editor.log` in this folder. The editor does not change the team while `witn.exe` runs.
+A Steam update or "verify files" puts the game's files back.
 
-## Limits
+## What happens when you press Spielen
 
-- Applies to new heroes. An existing save keeps the look stored in it.
-- The hero selection screen and the intro video of the game still show the original heroes.
-- Tested on Steam build 25804416: Eradan with several faces and hair styles, Andriel with one
-  own look, mixed teams, start through Steam. Not every value has been seen in the game yet.
-- Other figures of the game on a hero slot. The editor offers every folder in
-  `races\<slot>\<name>\` as a ready hero in the team screen and as a race for an own hero. Such a
-  folder holds the figure's model at the path of the hero's body, made on your own machine from your
-  own game files with the tools in [`tools/`](../tools):
-  - [`refit.py`](../tools/refit.py) renumbers the bones for the hero skeleton and moves every vertex
-    from the figure's bind pose to the hero's; `--hide` removes an enemy's dismemberment pieces.
-  - [`slots.py`](../tools/slots.py) swaps mesh slots, because a hero's equipment hides body parts by
-    slot number.
-  - A `race.json` with look numbers that have no model hides the hero's own hair, beard and eyes; the
-    hero's own small eye model copied over the start armour models hides the start clothes.
-    `slots.py --hero warrior|mage|ranger` copies meshes that the start equipment would hide into
-    new slots behind the hero's own. [`findskl.py`](../tools/findskl.py) finds the skeleton a model
-    was made for.
-  - Seen in the game on build 25804416, standing in the character screen: mage, swordsman and two
-    riders of Carn Dûm, orcs of several kinds, a goblin, two Uruks, an undead warrior, the
-    resurrector, Agandaur, Arwen, Elrond, his two sons, Legolas, Radagast, a woman of the rangers,
-    Frodo, Bilbo, another hobbit, a dwarf captain and a dwarf noble.
-  - Size comes from the slot's skeleton, not from the model: the warrior slot makes every figure
-    dwarf-sized, the ranger slot human-sized. Large orcs therefore look squashed on the warrior and
-    are built for the ranger slot instead; hobbits on the warrior slot have the right height but the
-    dwarf's wide stance.
-  - The mage's equipment hides more slots than the start gear suggests: a head in a low slot stays
-    invisible until it is copied behind the hero's own slots (`slots.py MODEL OUT "5+18,6+19"`).
-  - Seen moving in the first Fornost level (light and heavy attack, ranged shot, roll, skill, run)
-    without torn or stretched meshes: sixteen of these figures. Fights against enemies, cutscenes
-    and other armour are not checked yet.
-  - Not working yet: Gloin (the game crashes while loading), Halbarad (black face), the barrow lord
-    (game hangs).
-  - Testing tip: after a crash, wait and close the crash reporter before the next start, or Steam
-    answers "game already running". [`example_warp_fornost.lua`](../tools/example_warp_fornost.lua)
-    wrapped around the Bree script with `luatool.py wrap` brings the party to Fornost 40 s after
-    the start.
-  - A texture pack can break a figure: "4K enemies" lost the cut-out of some textures (the orc
-    shaman's robe shows light blocks). [`texalpha.py`](../tools/texalpha.py) finds such textures and
-    copies the cut-out back from the game's own texture.
-  - `"fixed": true` in `race.json` keeps the figure's look whatever is equipped: when the team is
-    applied the editor replaces every armour model of that body type by the invisible one and keeps
-    the game's models in `armour-original\<slot>`; they are put back when the slot gets another hero.
-    Seen: the game runs with all armour of the three body types replaced, and the models come back.
-    Not seen yet: putting on another piece in the game.
-  - `"stats": { "str": 14, "int": 8, "agi": 9, "vit": 11 }` in `race.json` sets the base stats of a
-    new hero (Strength, Will, Dexterity, Stamina; the original heroes have 42 points in total). The
-    editor writes them into the hero definition of Steam build 25804416 and leaves any other build
-    alone. [`sdftool.py`](../tools/sdftool.py) reads and patches the game's `.s2.sdf` definitions.
-    Seen in the game: the orc's statistics page shows Strength 14, Dexterity 9, Stamina 11, Will 8.
-  - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
-  No race files and no pictures from the game are part of this repository.
+Figure files, look and base stats are written first; then start weapons, lobby picture, intro and names. Each of the
+last four is logged and skipped if it fails; the game starts anyway. `witn.exe` is not touched.
 
-## Peoples, legends and templates
+### Names (seen)
 
-Every body in `races\<slot>\<name>\` has a `race.json`:
+The chosen names replace Farin, Andriel and Eradan in the 83 text tables of the game that contain them (2846 text
+cells). Seen in the game: lobby labels and titles (e.g. "- Gothmog - / Ork"), speaker names of the intro subtitles and
+callouts. The originals are kept in `text-original\`. **Spoken audio keeps the original names**, and words such as
+"Zwerg" inside sentences stay. The same is available on the command line: [`tools/names.py`](../tools/names.py).
 
-- `"volk"`: the people it belongs to (Ork, Hobbit, Elb, Carn Dûm ...). Creating a hero goes class, people, template, name, origin.
-- `"legend": true`: a known figure, offered ready-made in the team screen. Every body is also a template for own heroes.
-- `"names"`: suggested names; for a legend, up/down in the team screen picks one (Gorbag, Shagrat ...).
-- `"stats"`, `"look"`, `"fixed"` as described above.
+### Start weapons per figure (seen)
 
-The name shown in the game (statistics page, messages) is rewritten in the game's interface text table
-(`gui_tables.s2.sdf`); the game's own file is kept in `text-original\`. Spoken lines keep the old name.
-Seen in the game: statistics page and summary show the chosen name (Gorbag, Uglúk, Agandaur).
+```json
+{ "weapons": { "w2_001": "axe2_orc_barbed", "xb_001": "xbow_orc_spiked" } }
+```
+
+in a figure's `race.json` gives its start items the look of another item. Damage, name and requirements stay. The
+original table is kept in `weapons-original\`. Items per class: warrior `w2_001`, `xb_001`, `cinematic_axe`; mage
+`st_003`, `cinematic_staff`; ranger `s2_002`, `bw_002`, `cinematic_sword`. Looks: `tools/startweapons.py <file> --list`.
+
+Seen in the game: the orc team starts with orc axe, orc crossbow, orc sabre and bow and the skull staff, and the menu
+preview shows the same weapons. Weapon types other than the start weapons are being tested.
+
+### Lobby team picture (seen, on by default)
+
+The heroes in the game's lobby are a **video**. For every team that is not the three standard heroes the editor shows a
+still picture of the chosen figures in its place, at a common scale (a hobbit small, Agandaur tall), with the game's
+labels beside them; the original scene is kept in `lobby-original\`. `"lobbyPicture": false` in `team.json` turns it
+off. (Two earlier versions failed: a crash from a wrong mip table in the texture, then a 32 x 32 thumbnail from a
+missed size field.)
+
+### Skip the intro (seen, on by default)
+
+The intro video shows the original heroes under the new names, so for teams other than the three standard heroes the
+editor renames it to `*.bik.orig` and puts a short one in its place; the game then goes straight to Fornost with the
+quest. `"skipIntro": false` in `team.json` turns it off, and the original comes back. The game needs a video there (the
+end of the intro starts the first quest), so the short one is cut from your own file and is not shipped; **without that
+file the option does nothing**. With Python 3, from the repository folder:
+
+```
+python tools\bikcut.py "<game>\res\video\cinematics\intro\_bin\pc64\trixie_igopen_cin_uncomp_052711.bik" ^
+    hero-editor\intro-skip\trixie_igopen_cin_uncomp_052711.bik 30
+```
+
+(create the folder `hero-editor\intro-skip` first; 30 frames are one second of black picture).
+
+## Own heroes and looks
+
+The game stores twelve looks per hero in `res/entities/entitydefs/players/_bin/pc64/*.s2.sdf`; look 0 is what a **new**
+hero starts with. The editor writes your choice there. An existing save keeps the look stored in it.
+
+Preview pictures are optional and not part of this repository: your own screenshots in `previews\<hero>.jpg` (own
+heroes: `previews\heroes\<name>.jpg`, figures: `previews\races\<name>.jpg`, options:
+`previews\<warrior|mage|ranger>\<Skin|Hair|HairColor|FacialHair|Eyes>-<number from 0>.jpg`).
 
 ## Live 3D figures
 
-`export3d.py` converts a body from the player's own game files into a small package in `models3d\` (mesh, colour
-textures, 40 poses of the game's character-select idle loop); `Viewer3D.ps1` shows it turning in the menu.
-It needs a Python 3 (in `..\python\` or on the PATH); without it the menu falls back to pictures in `previews\`.
-Formats and limits: [PREVIEW3D.md](PREVIEW3D.md). Seen working on the desktop for the figures, the three
-original heroes and the three Legends presets; own heroes with a chosen face still use pictures.
+`export3d.py` converts a body from your own game files into a small package in `models3d\` (mesh, colour textures, the
+idle loop of the hero selection, optionally weapons in hand); `Viewer3D.ps1` shows it turning in the menu. It needs
+Python 3 (in `..\python\` or on the PATH); without it the menu shows pictures. Formats and limits:
+[PREVIEW3D.md](PREVIEW3D.md).
+
+## Figures of the game on a hero slot
+
+Every folder `races\<warrior|mage|ranger>\<name>\` is offered as a figure. It holds files at the paths of the game:
+
+- the figure's model at the path of the hero's body,
+- for a figure in its own size also `res\characters\players\<dwarf|female_skeleton|male_skeleton>\skeleton\...` and
+  `res\characters\players\<dwarf|elf_female|human_male>\animations\...` (about 30 MB),
+- `race.json`: `volk` (people), `legend`, `names`, `title`, `stats`, `look`, `fixed`, `weapons`.
+
+The editor copies these files and puts the originals back when the team changes (originals in `vanilla\<slot>\`).
+
+- `"fixed": true` keeps the look whatever is equipped: every armour model of that body type is replaced by an invisible
+  one, originals in `armour-original\<slot>`. Equipping another piece has not been tried in the game.
+- `"stats": { "str": 14, "int": 8, "agi": 9, "vit": 11 }` sets the base stats of a new hero (seen).
+- `"look"` with numbers that have no model hides the hero's own hair, beard and eyes.
+
+**Seen** in the game (Fornost, no enemies: stand, walk, attacks, roll, run; each controlled once, with the start
+weapons), without a crash: twenty figures, and eight more so far only as AI companions. The list is in
+[figures.md](../figures.md). Fitted skeletons with re-encoded animations work (Azog at full size, Bilbo at hobbit
+height). Fights, cutscenes, doorways and the camera for figures of 2.7 m are not checked.
+
+## Build figures yourself
+
+No figure, skeleton, animation or weapon file is shipped. You make them from your own game with the tools in
+[`tools/`](../tools) (Python 3; `lobby.py` also needs Pillow). Extract the files you need from the game into a work
+folder and point `WITN_WORK` at it (default: the current folder):
+
+```
+<WITN_WORK>/
+  skl/            skeletons, paths as below res/characters (without _bin/pc64), e.g.
+                  skl/players/dwarf/skeleton/skeleton.s2.skl
+  work2/src/      figure models, paths as in the game below res/characters
+  models/         frodo, arwen, agandaur models
+  work3/in/       ashen.s2.mdl (Azog)
+  work3/anim/     the hero animation folders: dwarf/, elf_female/, human_male/
+  work4/in/       the other figure models named in figures.py
+  work4/res/      textures for the previews
+<WITN_WORK>/../preview3d/work/res, work-weapons/res    hero textures and weapon models
+```
+
+[`figures.py`](../tools/figures.py) lists each figure with its files, hidden meshes and possible classes.
+
+1. **Build**: `python3 tools/build.py Bilbo --slot ranger --kind fit --anims` writes model, fitted skeleton and
+   animations to `work4/out/Bilbo-ranger-fit/`, a preview to `work4/pkg/`, and the single commands to `COMMANDS.txt`.
+   Behind it: `mdlscale.py` (shrink first, `--pre 0.8`), `sklscale.py --fit` (bone lengths of the figure), `refit.py`
+   (bind the model to that skeleton), `slots.py` (mesh slots the equipment would hide), `animscale.py` (re-encode the
+   clips). `findskl.py`, `meshtool.py`, `remap.py` and `texalpha.py` help to check a new figure.
+2. **Motion transplant (experimental)**: `transplant.py OLD.skl NEW.skl HUMAN.skl HERO_ANIMS HUMAN_ANIMS OUT` puts
+   human motion on the warrior slot (hobbits stand upright instead of in the dwarf's crouch; `--upright rest`), and with
+   `--slot mage --upright rest --thigh 0` male motion on the mage slot (male mages). Checked in pictures only.
+3. **Two-handers on tall figures (experimental)**: `axe.py fix FIGURE OUT` turns the weapon in the hand in combat
+   stances, then `shoulder.py fix OUT` hangs the relaxed weapon across the back; `sword.py OUT OUT-sword` moves the
+   longer swords down on that place (not yet seen). Both work on a warrior figure folder
+   (model, skeleton, animations); install all of its changed files together, after `cp -rL` (unchanged files are links).
+   The relaxed two-hander hangs on the right shoulder pad bone of the dwarf rig (not on the back attach bones). With the
+   fix installed, hobbits seen from a distance carry the axe on the back, no longer across the face; a close-up check is
+   still open.
+4. Copy the result into `races\<slot>\<name>\` at the game paths listed above and add a `race.json`.
+
+## Known limits
+
+- The lobby picture is a still picture; the figures in it do not move. With it turned off, the lobby video shows the
+  original heroes.
+- No "change character" entry was found in the level's pause menu; the team is chosen in the menu before the start.
+- Weapon types other than the start weapons are being tested.
+- Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
+- Heroes cannot be created inside the running game; the menu returns after the game ends.
+- The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.
+- Not working: Gloin (crash while loading), Halbarad (black face), the barrow lord (game hangs), a fitted Beschwoerer
+  (crash; the unfitted one loads).
+- A texture pack can break a figure's cut-outs ("4K enemies", orc shaman): `tools/texalpha.py`.
+- Tested on Steam build 25804416 only. Online play is not tested.

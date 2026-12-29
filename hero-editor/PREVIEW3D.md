@@ -7,10 +7,11 @@ as a turning, textured 3D model inside the WPF hero menu, instead of a screensho
 |---|---|---|
 | `export3d.py` | the player's PC (embedded Python, standard library only) or any Python 3 | one `.s2.mdl` + its textures -> preview package |
 | `Viewer3D.ps1` | PowerShell 5.1 + WPF | package -> WPF element with the turning figure |
-| `render.py` | development only (needs PIL) | software picture of a package with the camera and lights of the viewer |
+| `render.py` | development only (needs PIL) | software picture of a package with the camera and lights of the viewer (`--ref-height 2.25` frames like the hero editor) |
 
 No game data is shipped. A package is made on the player's machine from their own game files.
-`work/` (test models, textures, packages) is ignored by git and must stay out of the public repository.
+`work/` (test models, textures, packages) is ignored by git and must stay out of the public repository;
+so must `work-weapons/` (weapon models, check packages), which no ignore rule names yet.
 
 ## Usage
 
@@ -38,6 +39,29 @@ Export (1.4 to 6.5 s per figure with the idle loop in the test VM, Python 3.14 e
 - A model that is not bound to the given skeleton (more than 28 % of its vertices far from their
   bones) is exported in its bind pose with a message, instead of being torn apart.
 - `--add MODEL`: draw further models of the same skeleton with the figure.
+- `--weapon MODEL[@BONE[@OPTIONS]]` (needs `--skl`; may be given several times; `export` and `hero`):
+  the figure holds a weapon. It is a stiff mesh on one bone and follows that bone through the idle
+  loop; in the package it is one more mesh (slot numbers go on after those of the figure), so the
+  viewer needs no change. Without the option the output is byte for byte what it was before.
+  - `MODEL`: a `.s2.mdl` file, or a path below one of the `--res` roots with or without the
+    `\_bin\pc64\<name>.s2.mdl` / `\0\_bin\pc64\0.s2.mdl` tail (`equipment\weapons\2hw_axe_02-long_dwf_2`,
+    `characters\enemies\weapons\orc_uruk_bow_01`), or `auto` = the start weapons of the hero class
+    that `--anim` / `--skl` belong to (`warrior`, `ranger`, `mage` name the class outright):
+    warrior `2hw_axe_02-long_dwf_2` in both hands, ranger `2hs_sword_02-bas_gen_1` right +
+    `bows\bow_bow_02-ranger_gen_1` left, mage `staff_staff_01-med_gen_1` right. `auto@r` / `auto@l`
+    keep only the weapon of that hand.
+  - `BONE`: `r` = `bone_r_weapon` (default), `l` = `bone_l_weapon`, `shield` = `bone_shield`, any
+    bone name of the skeleton, or `#crc32` for a bone whose name is not known.
+  - `OPTIONS`, comma separated: `flip` (half a turn about the long axis: edge / bow string to the
+    other side), `turn` (end over end: point where the pommel was), `shift=0.26` (metres along the
+    long axis towards the point), `scale=0.8`, `lay` (on a back bone: along the bone's y axis, flat
+    on its x axis), `skl=FILE` (MODEL is a figure that carries the weapon as a mesh on that bone of
+    its own skeleton FILE: only the meshes on that bone are taken), `slots=5,7` (only these slots).
+  - A model that is missing or cannot be read is reported and left out; the figure is still made.
+  - The `bounds` line and the light hint are taken from the figure alone, so a figure is shown
+    at the same size and brightness with and without a weapon.
+  - A figure with wide sleeves keeps its arms down: its weapon keeps the direction and height the
+    clip gives it (a staff still stands on the ground) and is moved sideways to the hand.
 - `hero FOLDER`: FOLDER is laid out like the game (`FOLDER\res\characters\players\<race>\figure\...`,
   `FOLDER\res\equipment\armor\<set>\<piece>_00\...`), as `hero-editor\vanilla\<slot>` and
   `hero-editor\presets\<Name>` are. Takes the body (first skin), the armour set with the most
@@ -99,6 +123,15 @@ to the file (RGB, or RGBA with straight alpha).
   8-byte entries (u32 sampler state, u16 shader stage, u16 number in the texture table), +0x46 u16
   length of that list, +0x28 u32 flags (0x01 / 0x81, meaning unknown), +0x50 u32 shader number.
 - Mesh record (84 bytes): +28 -> u32 material number. (+16 bone list, +68 vertex buffer as before.)
+- A mesh can have several parts (u16 at +56, 20-byte part records at +16 ->), each with its own
+  bone list and geometry (dwarf_captain, dwarf_noble, gimli, silanna). The exporter joins them: one
+  bone list, the bone indices of the later parts shifted (in a private copy of the data).
+- Cloth buffers (format ends in 1, e.g. 0x00601111 with 48 bytes, 0x0860d111 with 76): float3
+  position without the float 0, float3 normal, tangent, UV, no bone bytes. Their weights are
+  16-byte records of the mesh (+32 ->: 4 u8 bone index, 4 x 0, 4 u8 weight, 4 more bytes). The
+  exporter rewrites such a buffer as ordinary skinned vertices, so cloth follows the pose by its
+  weights (no simulation). Before 2026-12-29 these buffers were read with the wrong normal and UV
+  offsets and moved with the hips.
 - Vertex: float3 position +0, float 0, float3 normal +16, then if format & 0x100 float3 tangent +
   float sign, then if format & 0x1000 float2 texture coordinates. So UV is at +28 (stride 44) or +44
   (strides 60, 68, 88); buffers without 0x1000 (stride 36: eye reflection shells) have none. Plain
@@ -147,6 +180,50 @@ length. Checked against the bind pose with `rada.s2.anim` (positions exact, rota
 The root bone keeps its bind place, and the whole clip is turned about the vertical so that the hips
 face the front on average (the clip stands at an angle in the selection screen).
 
+The clip records start at the offset in the u32 at main+0 (0x18 in most files; 384 to 6728 in
+28 of the 180 sets on the host, e.g. `human_male\1hw`, `2hs`, `dw`, `generic`), and the track count
+at +0x20 of a record is a u16 (the two bytes behind it are not always 0, `human_male\bow`). The
+reader goes by both since 2026-12-29; the 152 sets it read before give the same result.
+
+### Weapons
+
+- Weapon bones of the three hero skeletons: `bone_r_weapon` (child of `Bip01 R Hand`),
+  `bone_l_weapon` (child of `Bip01 L Hand`), `bone_shield` (child of `Bip01 L ForeArm`). The x axis
+  of a weapon bone runs along the weapon (point at +x), its y axis along the edge. Measured on
+  Agandaur (`characters\npc\agandaur`), who carries his sword as mesh slot 5 on `bone_r_weapon` of
+  his own skeleton: in the space of that bone the sword lies at x -0.36..1.71, y -0.20..0.21,
+  z -0.04..0.03.
+- Weapon models (`equipment\weapons\<name>\0\_bin\pc64\0.s2.mdl`, enemy ones in
+  `characters\enemies\weapons\<name>\...`): one unskinned mesh, no hard points, no skeleton
+  (bows and crossbows are skinned to `bows\skeleton` / `xbows\skeleton` for the string). Swords,
+  axes, staffs and bows lie along z with the grip at the origin (pommel at z = -0.3, point or head
+  at +z; a staff -1.1..1.1), edge / axe blade / bow string along x, flat side y. So
+  bone (x, y, z) = model (z, x, y). `bone_l_weapon` mirrors the right bone (in the mage clip both
+  are at the same place, turned half round the weapon), so on it the exporter turns the weapon
+  half round by itself. Crossbows lie along x instead (bow at -0.8, stock at +0.3, z up).
+  `characters\enemies\weapons\agandaur_sword` is a 12-triangle box without texture, not the sword.
+- What `character_select_idle_1` is made for (place of the weapon bones in the clip): warrior:
+  `bone_r_weapon` points across the body to the left and a little down, `bone_l_weapon` lies 0.55 m
+  further along the same line in the left hand = one two-handed weapon. Ranger: `bone_r_weapon`
+  points down and forward (sword point 0.2 m above the ground), the left hand is a fist and
+  `bone_l_weapon` lies level in it = sword right, bow left. Mage: both weapon bones are at one
+  place 0.25 m below the right hand and point straight up = a staff standing on the ground.
+- Start weapons (`gamedata\items\loottable.s2.sdf`, `start_loot`): `warrior_dwarf` `iw=w2_001` +
+  `iw=xb_001` (40 bolts), `archer_human_male` `iw=s2_002` + `iw=bw_002` (40 arrows),
+  `mage_elf_female` `iw=st_003`. `named_weapon_data.s2.stf` gives these codes the appearance names
+  `axe2_dwf01`, `xbow_dwf01`, `swd2_humAragorn`, `bow_hum01`, `stf_elf_prong` (strings are stored
+  once and referenced by offset from byte 128). The table that turns an appearance name into a
+  model folder was not found (not in `gamedata`, `entities`, `witn.exe` as plain text). The models
+  of `--weapon auto` are picked by the looks of new heroes in the game (`hero-editor\previews`:
+  Farin's axe has the grooved square shaft of `2hw_axe_02-long_dwf_2`, Andriel's staff is plain,
+  Eradan's sword is slim) and by name.
+- Weapons on the back (not drawn by `auto`): outside the hero selection the game hangs the bow or
+  crossbow behind the right shoulder. The hero skeletons have unnamed bones on `Bip01 Spine2` for
+  that (crc32 `9db349d4` right, `04ba186e` left in dwarf and human; `04ba186e` alone in the elf);
+  their x axis points out of the back. `--weapon equipment\weapons\bows\bow_bow_02-ranger_gen_1@#9db349d4@lay`
+  puts a bow there upright behind the right shoulder, as the game's inventory picture shows it,
+  but the exact turn the game uses on these bones is a guess, and none was found for a crossbow.
+
 ### Skeleton `.s2.skl`
 
 As in `NOTES.md` (104-byte bones from main+0x48: 3x4 inverse bind matrix, name crc32 at +88, parent
@@ -157,9 +234,13 @@ blend skinning with the weights of the vertex. Cloth that is bound to an arm bon
 
 ## What is left out, known limits
 
-- No weapon in the hand (the idle clip is made for one: one forearm is raised). No cloth
-  simulation: skirt, cape and hair bones do not move, meshes the game simulates without bone weights
-  go along with the hips, so a cape can cut into a moving arm or leg a little.
+- Weapons only with `--weapon`; which weapon a saved hero really carries is not read. A weapon is
+  not fitted to the figure: the left hand of a short weapon in the warrior clip closes around
+  the blade, a bow can cut into bulky thigh armour (Uruk), and next to a figure whose arms hang
+  (wide sleeves) the staff stands at the open hand. A weapon longer than the hand is high goes
+  below the floor (Agandaur's sword, point down: 0.4 m, as deep as his cape).
+- No cloth simulation: skirt, cape and hair bones do not move, meshes the game simulates without
+  bone weights go along with the hips, so a cape can cut into a moving arm or leg a little.
 - Figures with wide sleeves (Arwen, Elrond, Gandalf) do not play the arms of the idle clip.
 - Colour map only: no normal, specular or detail maps, no skin tint / mask shaders. Figures look
   flatter than in the game and some skin is paler (Uruk).
@@ -187,5 +268,12 @@ blend skinning with the weights of the vertex. Cloth that is bound to an arm bon
   (frame 12 of the loop; Gloin is not bound to the dwarf skeleton yet and stays in its bind pose).
 - `heroes-vm-export.jpg`: Andriel, Eradan, Farin (`vanilla\<slot>`) and Gandalf, Aragorn, Gimli
   (`presets\<Name>`) exported in the VM with `hero`, three turns each.
+- `weapons-heroes.jpg`: Andriel, Eradan, Farin exported in the VM with `hero ... --weapon auto`
+  (frames 0, 0, 20, 30 of the loop, framed like the hero editor: `render.py --ref-height 2.25`).
+  `weapons-dark-auto.jpg`: Ork, Uruk, Agandaur with `--weapon auto`. `weapons-dark-own.jpg`: Ork
+  with `2hw_axe_07-barbed_orc_1`, Uruk with `2hs_sword_08-hooked_orc_2` + `bow_bow_11-rcurv_orc_1@l`,
+  Agandaur with his own sword (`characters\npc\agandaur@r@skl=...,turn,shift=0.26`).
+  `weapons-other.jpg`: Agandaur with `staff_staff_08-spiked_orc_1`, Uruk with the bow on the back,
+  Arwen (arms held down) with the staff.
 - `wpf-scene-hittest.jpg`: what the camera of the real WPF viewer sees (ray hit test per 5 px cell,
   coloured with the texel at the hit; magenta = see-through texel, black square = shadow quad).

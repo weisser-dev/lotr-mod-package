@@ -20,3 +20,9 @@ foreach ($s in $slots.Keys) { $n = 0; $m = 0
       if (-not (Test-Path -LiteralPath "$PSScriptRoot\vanilla\$s\$r") -and (Test-Path -LiteralPath "$Original\$r")) { Put "$Original\$r" "$PSScriptRoot\vanilla\$s\$r"; $x++ } } }
   "{0,-8} {1} original files, {2} preset files" -f $s, ($n + 1 + $x), $m }
 $left = @($rel | Select-Object -Unique | Where-Object { $r = $_; -not ($slots.Values | Where-Object { $r -match $_.match }) }); if ($left) { "WARNING, in no slot: $($left -join ', ')" }
+# untouched originals of the files the editor patches (it replaces them itself when a mod or game update changes the game's file)
+foreach ($k in @{ keep = 'weapons-original'; file = 'res\gamedata\items\_bin\pc64\named_weapon_data.s2.stf' }, @{ keep = 'lobby-original'; file = 'res\gui\frontend\_bin\pc64\frontend_background.s2.sdf' }) {
+  if ((Test-Path -LiteralPath "$Original\$($k.file)") -and -not (Test-Path -LiteralPath "$PSScriptRoot\$($k.keep)\$($k.file)")) { Put "$Original\$($k.file)" "$PSScriptRoot\$($k.keep)\$($k.file)" } }
+$missing = @('WitnNames.ps1', 'WitnWeapons.ps1', 'WitnLobby.ps1', 'intro-skip\trixie_igopen_cin_uncomp_052711.bik' | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $_)) })
+if ($missing) { "WARNING, missing next to Setup.ps1: $($missing -join ', ')" }
+"Setup done: run HeroEditor.ps1 -Export3D once to build the menu figures"
