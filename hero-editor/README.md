@@ -24,7 +24,9 @@ original or preset model files of each hero into the game. `witn.exe` is not tou
 2. Put this folder next to the game folder (or into it).
 3. Run once: `Setup.ps1 -Original <copy of the game> [-Legends "<...>\01 - INSTALL MOD"]`.
    It collects the original files of the three heroes and, if given, the preset files.
-4. Start `HeroEditor.ps1` instead of the game (PowerShell 5.1, part of Windows).
+4. Run `Hook.ps1` once. It sets the Steam launch option of the game to
+   `"<this folder>\start.cmd" %command%`, so the menu appears every time the game starts.
+   `Hook.ps1 -Remove` undoes it. If the editor ever fails, the game starts as usual.
 
 This repository contains only our own code: no game files and no files of other mods.
 
@@ -33,5 +35,5 @@ This repository contains only our own code: no game files and no files of other 
 - Applies to new heroes. An existing save keeps the look stored in it.
 - The hero selection screen and the intro video of the game still show the original heroes.
 - Tested on Steam build 25804416: Eradan with several faces and hair styles, Andriel with one
-  own look, mixed teams. Not every value has been seen in the game yet.
+  own look, mixed teams, start through Steam. Not every value has been seen in the game yet.
 - Other races (orc, Uruk, troll) are not possible yet: enemies use other skeletons than heroes.

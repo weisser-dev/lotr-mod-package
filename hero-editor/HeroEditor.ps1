@@ -2,6 +2,7 @@
 # A start menu in front of the game: choose the team of three (original hero, preset or own hero), then play.
 # Controller: LB/RB hero, up/down row, left/right value, START play, B quit. Keyboard: Q/E, arrows, Enter, Esc.
 # Usage: HeroEditor.ps1 [-Game <folder of witn.exe>] [-Apply] [-NoStart] [game command of Steam ...]
+[CmdletBinding(PositionalBinding = $false)]   # the words Steam passes must all land in $Command
 param([string]$Game, [switch]$Apply, [switch]$NoStart, [Parameter(ValueFromRemainingArguments)]$Command)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -63,7 +64,11 @@ function Apply-Team {
     if ($team[$s].mode -eq 'custom') { Set-Look (Join-Path $src $def) (Join-Path $Game $def) $team[$s].look }
   }
 }
-function Start-Game { if ($NoStart) { return }; if ($Command) { $rest = @($Command | Select-Object -Skip 1); if ($rest) { Start-Process $Command[0] -ArgumentList $rest } else { Start-Process $Command[0] } } else { Start-Process 'steam://rungameid/2523770' } }
+function Start-Game {   # with the command Steam passed: run it and stay until the game ends, so Steam keeps tracking it
+  if ($NoStart) { return }
+  if (-not $Command) { Start-Process 'steam://rungameid/2523770'; return }
+  $run = @{ FilePath = $Command[0]; WorkingDirectory = (Split-Path -Parent $Command[0]); Wait = $true }; $rest = @($Command | Select-Object -Skip 1); if ($rest) { $run.ArgumentList = $rest }
+  Start-Process @run }
 if ($Apply) { Apply-Team; Start-Game; 'team applied'; return }
 
 # ---- window
@@ -106,7 +111,7 @@ function Act($a) {
     { $_ -in 'left', 'right' } { $step = if ($a -eq 'left') { -1 } else { 1 }; $k = $rows[$state.row]
       if ($k -eq 'mode') { $team[$s].mode = $modes[([array]::IndexOf($modes, $team[$s].mode) + $step + 3) % 3] }
       else { $n = $slots[$s].looks[$k]; $team[$s].look[$k] = ($team[$s].look[$k] + $step + $n) % $n } }
-    'play' { $ok = $false; try { Save-Team; Apply-Team; $ok = $true } catch { $state.msg = "Fehler: $($_.Exception.Message)" }; if ($ok) { Start-Game; $w.Close() } }
+    'play' { $ok = $false; try { Save-Team; Apply-Team; $ok = $true } catch { $state.msg = "Fehler: $($_.Exception.Message)" }; if ($ok) { $state.play = $true; $w.Close() } }
     'quit' { Save-Team; $w.Close() }
   }
   Render
@@ -122,3 +127,4 @@ $timer.Add_Tick({ for ($i = 0; $i -lt 4; $i++) { if ([HeroEditor.Pad]::XInputGet
     $down = $now -band (-bnot $last[$i]); $last[$i] = $now
     foreach ($m in $map) { if ($down -band $m[0]) { Act $m[1]; break } } } })
 $timer.Start(); Render; $w.Add_Loaded({ $w.Activate() }); $w.ShowDialog() | Out-Null; $timer.Stop()
+if ($state.play) { Start-Game }
