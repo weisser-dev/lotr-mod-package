@@ -58,9 +58,31 @@ This repository contains only our own code: no game files and no files of other 
     slot number.
   - A `race.json` with look numbers that have no model hides the hero's own hair, beard and eyes; the
     hero's own small eye model copied over the start armour models hides the start clothes.
-  - Seen standing in the character screen: mage and swordsman of Carn Dûm, an orc, an Uruk, Agandaur, Arwen, Frodo (with dwarf
-    proportions). Not finished: Legolas (hair and feet stay hidden), the barrow lord (game hangs).
-    Not checked yet: fighting, cutscenes, other armour.
+    `slots.py --hero warrior|mage|ranger` copies meshes that the start equipment would hide into
+    new slots behind the hero's own. [`findskl.py`](../tools/findskl.py) finds the skeleton a model
+    was made for.
+  - Seen in the game on build 25804416, standing in the character screen: mage, swordsman and two
+    riders of Carn Dûm, orcs of several kinds, a goblin, two Uruks, an undead warrior, the
+    resurrector, Agandaur, Arwen, Elrond, his two sons, Legolas, Radagast, a woman of the rangers,
+    Frodo, Bilbo, another hobbit, a dwarf captain and a dwarf noble.
+  - Size comes from the slot's skeleton, not from the model: the warrior slot makes every figure
+    dwarf-sized, the ranger slot human-sized. Large orcs therefore look squashed on the warrior and
+    are built for the ranger slot instead; hobbits on the warrior slot have the right height but the
+    dwarf's wide stance.
+  - The mage's equipment hides more slots than the start gear suggests: a head in a low slot stays
+    invisible until it is copied behind the hero's own slots (`slots.py MODEL OUT "5+18,6+19"`).
+  - Seen moving in the first Fornost level (light and heavy attack, ranged shot, roll, skill, run)
+    without torn or stretched meshes: sixteen of these figures. Fights against enemies, cutscenes
+    and other armour are not checked yet.
+  - Not working yet: Gloin (the game crashes while loading), Halbarad (black face), the barrow lord
+    (game hangs).
+  - Testing tip: after a crash, wait and close the crash reporter before the next start, or Steam
+    answers "game already running". [`example_warp_fornost.lua`](../tools/example_warp_fornost.lua)
+    wrapped around the Bree script with `luatool.py wrap` brings the party to Fornost 40 s after
+    the start.
+  - A texture pack can break a figure: "4K enemies" lost the cut-out of some textures (the orc
+    shaman's robe shows light blocks). [`texalpha.py`](../tools/texalpha.py) finds such textures and
+    copies the cut-out back from the game's own texture.
   - `"fixed": true` in `race.json` keeps the figure's look whatever is equipped: when the team is
     applied the editor replaces every armour model of that body type by the invisible one and keeps
     the game's models in `armour-original\<slot>`; they are put back when the slot gets another hero.
@@ -70,7 +92,7 @@ This repository contains only our own code: no game files and no files of other 
     new hero (Strength, Will, Dexterity, Stamina; the original heroes have 42 points in total). The
     editor writes them into the hero definition of Steam build 25804416 and leaves any other build
     alone. [`sdftool.py`](../tools/sdftool.py) reads and patches the game's `.s2.sdf` definitions.
-    Written and deployed, not yet seen in the game.
+    Seen in the game: the orc's statistics page shows Strength 14, Dexterity 9, Stamina 11, Will 8.
   - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
   No race files and no pictures from the game are part of this repository.
 
@@ -85,7 +107,7 @@ Every body in `races\<slot>\<name>\` has a `race.json`:
 
 The name shown in the game (statistics page, messages) is rewritten in the game's interface text table
 (`gui_tables.s2.sdf`); the game's own file is kept in `text-original\`. Spoken lines keep the old name.
-Tested on a copy of the table; not yet seen in the game.
+Seen in the game: statistics page and summary show the chosen name (Gorbag, Uglúk, Agandaur).
 
 ## Live 3D figures
 

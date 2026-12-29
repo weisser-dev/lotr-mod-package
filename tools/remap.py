@@ -66,9 +66,8 @@ def palettes(data, bone_count=None):
     and skipped every list with a geometry number of 64 or more.)"""
     import meshtool
     found = {}
-    for mesh in meshtool.Model(bytes(data)).meshes:
-        if mesh['geom'] is not None:
-            found[mesh['bones_at']] = len(mesh['bones'])
+    for _, part in meshtool.Model(bytes(data)).draws():
+        found[part['bones_at']] = len(part['bones'])
     return sorted(found.items())
 
 

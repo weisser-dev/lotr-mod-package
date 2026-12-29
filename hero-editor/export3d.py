@@ -87,7 +87,7 @@ class Model:
             size, off = struct.unpack_from('<II', d, m + u32(d, m + 0x10) + b * 8)
             ok = size == count * stride and m + off + size <= len(d) and stride >= 28
             self.vbs.append({'format': fmt, 'count': count, 'stride': stride, 'start': m + off, 'ok': ok,
-                             'normal': 16,
+                             'cloth': fmt & 0xf == 1, 'normal': 16,
                              'uv': (16 + 12 + (16 if fmt & 0x100 else 0)) if fmt & 0x1000 else None,
                              'skin': stride - (12 if fmt & 0x08000000 else 8),
                              'influences': ((fmt >> 28 & 7) + 1) // 2})
@@ -115,21 +115,74 @@ class Model:
             ref = u32(d, rec + 16)
             mesh = None
             if ref:
-                ptr, count, geom = struct.unpack_from('<IHH', d, m + ref)
+                # +56 u16 parts; each part (20 bytes at +16 ->) has its own bone list and geometry
+                parts = [struct.unpack_from('<IHH', d, m + ref + k * 20) for k in range(max(1, u16(d, rec + 56)))]
                 mref = u32(d, rec + 28)
-                mesh = {'geom': geom, 'vb': u16(d, rec + 68),
-                        'bones': struct.unpack_from('<%dH' % count, d, m + ptr),
-                        'material': u32(d, m + mref) if mref else None}
+                mesh = {'geom': parts[0][2], 'geoms': [g for _, _, g in parts], 'vb': u16(d, rec + 68),
+                        'lists': [struct.unpack_from('<%dH' % count, d, m + ptr) for ptr, count, _ in parts],
+                        'material': u32(d, m + mref) if mref else None,
+                        'skin_table': m + u32(d, rec + 32) if u32(d, rec + 32) else None}
+                mesh['bones'] = sum(mesh['lists'], ())
             self.meshes.append(mesh)
+        self.normalise()
         gt = u32(d, m + 0xe4)
         self.groups = []
         for g in range(u16(d, m + 0x138) if gt else 0):
             mask = int.from_bytes(d[m + gt + g * 68 + 4:m + gt + g * 68 + 36], 'little')
             self.groups.append((u32(d, m + gt + g * 68), [k for k in range(256) if mask >> k & 1]))
 
+    def normalise(self):
+        """Bring the two rare kinds of mesh into the common form, in a private copy of the data,
+        so that the rest of the exporter needs to know one kind only.
+        Cloth buffers (format ends in 1: float3 position, float3 normal, tangent, uv, no bone
+        bytes; the weights are 16-byte records of the mesh: 4 u8 index, 4 x 0, 4 u8 weight, ...)
+        are rewritten as ordinary skinned vertices behind the file.
+        A mesh of several parts (each with its own bone list) gets one joined bone list, and the
+        bone indices of the vertices of the later parts are shifted by the lists before them."""
+        d = bytearray(self.d)
+        for b, vb in enumerate(self.vbs):
+            if not vb['cloth'] or not vb['ok']:
+                continue
+            table = next((x['skin_table'] for x in self.meshes if x and x['vb'] == b and x['skin_table']), None)
+            fmt, old, start = vb['format'], vb['stride'], vb['start']
+            rest = 24 + (16 if fmt & 0x100 else 0)           # normal, tangent
+            uv = rest if fmt & 0x1000 else None
+            out = bytearray()
+            for v in range(vb['count']):
+                o = start + v * old
+                out += d[o:o + 12] + bytes(4) + d[o + 12:o + rest]
+                if uv is not None:
+                    out += d[o + uv:o + uv + 8]
+                if table is not None:
+                    out += d[table + v * 16:table + v * 16 + 4] + d[table + v * 16 + 8:table + v * 16 + 12]
+                else:
+                    out += bytes(8)
+            stride = len(out) // max(1, vb['count'])
+            vb.update(start=len(d), stride=stride, uv=(stride - 16) if uv is not None else None,
+                      skin=stride - 8, influences=4 if table is not None else 0)
+            d += out
+        shifted = set()
+        for mesh in self.meshes:
+            if not mesh or len(mesh['lists']) < 2 or mesh['vb'] >= len(self.vbs):
+                continue
+            vb, base = self.vbs[mesh['vb']], len(mesh['lists'][0])
+            for g, bones in zip(mesh['geoms'][1:], mesh['lists'][1:]):
+                count, off = self.geoms[g]
+                for v in set(struct.unpack_from('<%dH' % count, d, off)):
+                    if v < vb['count'] and (mesh['vb'], v) not in shifted and vb['influences'] and base < 256 - len(bones):
+                        shifted.add((mesh['vb'], v))
+                        o = vb['start'] + v * vb['stride'] + vb['skin']
+                        for k in range(vb['influences']):
+                            d[o + k] = min(255, d[o + k] + base)
+                base += len(bones)
+        self.d = bytes(d)
+
     def indices(self, i):
-        count, off = self.geoms[self.meshes[i]['geom']]
-        return struct.unpack_from('<%dH' % count, self.d, off)
+        out = ()
+        for g in self.meshes[i]['geoms']:
+            count, off = self.geoms[g]
+            out += struct.unpack_from('<%dH' % count, self.d, off)
+        return out
 
     def diffuse(self, material):
         """Number of the colour texture of a material, or None. The material

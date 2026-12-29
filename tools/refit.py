@@ -2,6 +2,7 @@
 """Fit a character model of the game to another skeleton.
 
 usage: refit.py MODEL OWN.skl TARGET.skl OUT [--hide MESHES] [--no-move] [--pair OWN=TARGET,...]
+                [--all-bones] [--keep-chains]
 
 Renumbers the bone list of every mesh to the target skeleton (each list once,
 read from the mesh table by meshtool) and moves every vertex from the bind
@@ -29,6 +30,31 @@ being pulled to wherever the target keeps its face or skirt bones. --all-bones
 switches this off (every bone places its own vertices).
 Normals are left as they are. --hide takes mesh numbers as meshtool.py does
 (plus all detail levels), e.g. the dismemberment pieces of an enemy.
+
+Meshes of several parts (each part has its own bone list) and cloth meshes
+(weights in a table of the mesh, not in the vertex) are handled; see
+meshtool.py. OWN.skl must be the skeleton the model was made for: the
+resource table of the model names it (kind 0x1a; `findskl.py MODEL FOLDER`
+prints it and measures which skeleton file fits).
+
+Bone chains. NPC models can carry one simulated chain of bones (a beard, a
+strand of hair): main+0x124 -> 13 u32: -> links (pairs of u16 bone numbers),
+count; -> nodes (20 bytes: sphere x y z r, u32 bone number), count; ->
+colliders (same 20 bytes), count; u32, 3 x 0, 3 floats. A model without a
+chain has 52 zero bytes there. The numbers are bones of OWN.skl, so on the
+target skeleton they would mean other bones (Radagast's beard chain 36-39
+would have moved, among others, the left thigh of the female hero). refit
+renumbers the chain if the target has every bone of it by name, and removes
+it otherwise (the 52 bytes are zeroed; the beard then follows the jaw
+rigidly). --keep-chains leaves those bytes alone, as older versions did.
+Whether the game runs such a chain on a hero slot at all was not seen.
+
+NOT changed, although they also hold bone numbers of OWN.skl: the hard points
+(main+0xec, 116 bytes each: u32 bone number or -1, u32 name hash, ...) and the
+physics shapes (main+0xf0). Agandaur and the Uruk have both and run in the
+game with the old numbers. Also not changed: the bounds in the header, the
+sphere and the box of each mesh (a figure that is moved far keeps the old
+ones).
 """
 import os
 import struct
@@ -82,7 +108,32 @@ def placing(own, target, i, all_bones):
         j = parent
 
 
-def main(model, own_skl, target_skl, out, hide=None, move_vertices=True, pairs=None, all_bones=False):
+def chain(data, mapping, missing):
+    """Renumber the simulated bone chain of the model, or remove it if the
+    target lacks one of its bones. Returns a text for the report."""
+    m = struct.unpack_from('<I', data, 16)[0]
+    c = struct.unpack_from('<I', data, m + 0x124)[0]
+    if not c:
+        return 'no chain'
+    p1, n1, p2, n2, p3, n3 = struct.unpack_from('<6I', data, m + c)
+    if not n1 + n2 + n3:
+        return 'no chain'
+    links = [m + p1 + 2 * k for k in range(2 * n1)]
+    nodes = [m + p + 20 * k + 16 for p, n in ((p2, n2), (p3, n3)) for k in range(n)]
+    bones = [struct.unpack_from('<H', data, o)[0] for o in links] + [struct.unpack_from('<I', data, o)[0] for o in nodes]
+    if any(b >= len(mapping) or b in missing for b in bones):
+        data[m + c:m + c + 52] = bytes(52)
+        return 'chain of bones %s removed (the target lacks %s)' % (
+            sorted(set(bones)), sorted({b for b in bones if b >= len(mapping) or b in missing}))
+    for o in links:
+        struct.pack_into('<H', data, o, mapping[struct.unpack_from('<H', data, o)[0]])
+    for o in nodes:
+        struct.pack_into('<I', data, o, mapping[struct.unpack_from('<I', data, o)[0]])
+    return 'chain of bones %s renumbered to %s' % (sorted(set(bones)), sorted({mapping[b] for b in bones}))
+
+
+def main(model, own_skl, target_skl, out, hide=None, move_vertices=True, pairs=None, all_bones=False,
+         keep_chains=False):
     own, target = remap.bones(own_skl), remap.bones(target_skl)
     own_inv, target_inv = matrices(own_skl), matrices(target_skl)
     mapping, missing = remap.bone_map(own, target, pairs)
@@ -97,17 +148,16 @@ def main(model, own_skl, target_skl, out, hide=None, move_vertices=True, pairs=N
             move.append(multiply(inverse(target_inv[k]), own_inv[j]))
     data = bytearray(open(model, 'rb').read())
     mdl = meshtool.Model(bytes(data))
-    if any(b >= len(own) for mesh in mdl.meshes for b in mesh['bones']):
-        raise SystemExit('the model uses bone numbers that %s does not have' % own_skl)
-    used = sorted({b for mesh in mdl.meshes for b in mesh['bones']} & set(missing))
+    if any(b >= len(own) for _, part in mdl.draws() for b in part['bones']):
+        raise SystemExit('the model uses bone numbers that %s does not have (%d bones; the model uses up to %d): '
+                         'not its skeleton' % (own_skl, len(own), max(b for _, p in mdl.draws() for b in p['bones'])))
+    used = sorted({b for _, part in mdl.draws() for b in part['bones']} & set(missing))
     far, moved = 0.0, 0
     if move_vertices:
         new = {}                                # file offset of a vertex -> new position
-        for n, mesh in enumerate(mdl.meshes):
-            if mesh['geom'] is None:
-                continue
-            bones = mesh['bones']
-            for v in set(mdl.indices(n)):
+        for n, part in mdl.draws():
+            bones = part['bones']
+            for v in set(mdl.indices(n, part)):
                 o = mdl.offset(n, v)
                 if o in new:                    # drawn by an earlier mesh too; check shows they agree
                     continue
@@ -128,13 +178,14 @@ def main(model, own_skl, target_skl, out, hide=None, move_vertices=True, pairs=N
         for o, pos in new.items():
             struct.pack_into('<3f', data, o, *pos)
         moved = len(new)
-    lists = {mesh['bones_at']: mesh['bones'] for mesh in mdl.meshes if mesh['geom'] is not None}
+    lists = {part['bones_at']: part['bones'] for _, part in mdl.draws()}
     for offset, values in lists.items():        # every list once, also when meshes share it
         struct.pack_into('<%dH' % len(values), data, offset, *[mapping[b] for b in values])
     assert len(data) == len(mdl.d)
+    note = 'chain kept as it is' if keep_chains else chain(data, mapping, set(missing))
     open(out, 'wb').write(data)
-    print('%d bone lists renumbered, %d vertices moved (largest move %.2f m), %d of %d bones not in the target, used: %s'
-          % (len(lists), moved, far, len(missing), len(own), used or 'none'))
+    print('%d bone lists renumbered, %d vertices moved (largest move %.2f m), %d of %d bones not in the target, used: %s; %s'
+          % (len(lists), moved, far, len(missing), len(own), used or 'none', note))
     if hide:
         meshtool.cmd_hide(out, out, hide, True)
 
@@ -146,8 +197,8 @@ if __name__ == '__main__':
         k = args.index('--hide'); hide = args[k + 1]; del args[k:k + 2]
     if '--pair' in args:
         k = args.index('--pair'); pairs = remap.parse_pairs(args[k + 1]); del args[k:k + 2]
-    no_move, all_bones = '--no-move' in args, '--all-bones' in args
-    args = [a for a in args if a not in ('--no-move', '--all-bones')]
+    no_move, all_bones, keep_chains = '--no-move' in args, '--all-bones' in args, '--keep-chains' in args
+    args = [a for a in args if a not in ('--no-move', '--all-bones', '--keep-chains')]
     if len(args) != 4:
         raise SystemExit(__doc__)
-    main(*args, hide=hide, move_vertices=not no_move, pairs=pairs, all_bones=all_bones)
+    main(*args, hide=hide, move_vertices=not no_move, pairs=pairs, all_bones=all_bones, keep_chains=keep_chains)

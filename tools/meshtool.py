@@ -13,10 +13,16 @@ mesh), so every triangle has three equal corners and the GPU draws nothing.
 Vertices are left alone because neighbouring meshes share them, and counts are
 left alone because nobody could test whether the loader accepts zero.
 
-File layout (found in carn_dum_swordsman, arwen, legolas, frodo)
+File layout (found in carn_dum_swordsman, arwen, legolas, frodo; the additions
+of 2026-12-29 in 30 models: NPCs, enemies, the three hero bodies)
 
-  file  +16 u32 start of main, +20 u32 size of main. Every pointer below is
-        relative to the start of main, also those that point behind main.
+  file  +8 u32 file length minus start of main, +16 u32 start of main, +20 u32
+        size of main. Every pointer below is relative to the start of main,
+        also those that point behind main. Between the header and main: the
+        resource table (textures, kind 0x0e; animation sets 0x17; the
+        skeleton the model was made for, kind 0x1a - not in hero bodies).
+        Behind main (from the next multiple of 128): vertex buffers, the
+        index table and index lists, two shader tables and their code.
   main  +0x08 -> bounds: 6 floats xmin xmax ymin ymax zmin zmax (z is up, metres)
         +0x0c -> vertex buffer records, 28 bytes each: +0x10 u32 format,
                  +0x14 u32 vertex count, +0x18 u32 stride; count u16 at main+0x62
@@ -31,13 +37,38 @@ File layout (found in carn_dum_swordsman, arwen, legolas, frodo)
                  complement (or empty); count u16 at main+0x138
         +0xe8 -> mesh table, 84 bytes each; slots per detail level u16 at
                  main+0x13a, detail levels u16 at main+0x146
+        +0xec -> hard points, 116 bytes each, count u16 at main+0x13c: u32 bone
+                 number (of the model's own skeleton; -1 if it has none), u32
+                 crc32 of the bone name, ..., a 3x4 matrix at +48
+        +0xf0 -> physics shapes, count u16 at main+0x13e (bone number u32 at
+                 +0x40 of a shape; the record size is not the same in all
+                 models, not decoded)
+        +0x124 -> the simulated bone chain (beard, hair), see refit.py
+        +0x2c, +0x34 -> shader tables (size, offset), counts u16 at +0x6c, +0x6e
+        Hero bodies have no hard points, shapes or chain.
   mesh  +0  4 floats bounding sphere x y z r
-        +16 -> bone list record: u32 -> u16 bone numbers, u16 count, u16 geometry
-               number. 0 means the slot is empty.
+        +16 -> part records, 20 bytes each: u32 -> u16 bone numbers, u16 count,
+               u16 geometry number, 12 bytes 0. 0 means the slot is empty.
+        +56 u16 number of part records (0 in an empty slot). Nearly always 1.
+               2 where one bone list was too small: dwarf_captain, dwarf_noble,
+               dwarf_soldier (body: 70 + 10 bones), gimli, silanna. Each part
+               draws its own geometry with its own bone list; the parts of a
+               mesh share material and vertex buffer.
+        +32 -> cloth mesh only (else 0): one 16-byte record per vertex of the
+               buffer (count u16 at +64, the vertex count of the buffer or a few
+               more, the extra ones are zero: undead_resurrector): 4 u8 bone
+               index, 4 bytes 0, 4 u8 weight (sum 255), 3 bytes 0, u8 that grows
+               towards the free end (0 = pinned; how far the simulation may
+               move it, a guess). Proven with elladan model / model_no_cloth:
+               same bone list, the pinned vertices have the same weights.
         +68 u16 number of the vertex buffer (0xffff in an empty slot)
-        +20, +28, +36, +40, +52 further pointers (not needed here, not decoded)
+        +28 -> u32 material numbers, count u16 at +62: 1 in NPC models, 8 in
+               hero bodies and enemies (enemies: normal, then the status
+               looks: blood, wet, burned, frost ...)
+        +20, +36, +40, +52: see slots.py, which also appends slots
   vertex, by format (seen: 0x10000014 and 0x30000014 36 bytes, 0x10001014 44,
-        0x10001114 0x30001114 0x50001114 0x70001114 60, 0x7800d114 88)
+        0x10001114 0x30001114 0x50001114 0x70001114 60, 0x70005114 68,
+        0x78005114 72, 0x7800d114 88; cloth: 0x00601111 48, 0x0860d111 76)
         +0  3 float position in bind pose, model space, then float 0
         +16 3 float normal
         then, if the format has 0x100: 3 float tangent and float 1 or -1
@@ -50,6 +81,10 @@ File layout (found in carn_dum_swordsman, arwen, legolas, frodo)
         are filled: 1 -> 1, 3 -> 2, 5 -> 3, 7 -> 4. The other bytes are
         leftovers and must be ignored; the filled weights add up to 255. A
         rigid mesh is the same with one bone of weight 255.
+        Cloth buffers (last digit of the format 1 instead of 4; the game
+        simulates them): float3 position WITHOUT the float 0, float3 normal,
+        tangent + sign, texture coordinates, no bone bytes. Their weights are
+        the +32 records of the mesh. Such a buffer lies inside main.
   A vertex is skinned with the bone list of the mesh that draws it; meshes that
   share vertices use lists that agree for those vertices (check tests this).
 
@@ -84,11 +119,13 @@ class Model:
             fmt, count, stride = struct.unpack_from('<III', d, m + u32(d, m + 0x0c) + b * 28 + 0x10)
             size, off = struct.unpack_from('<II', d, m + u32(d, m + 0x10) + b * 8)
             skin = stride - (12 if fmt & 0x08000000 else 8)       # a colour follows the weights
+            cloth = fmt & 0xf == 1                                # no weights in the vertex
             if size != count * stride or m + off + size > len(d) or (stride < 28 and count > 16):   # tiny odd buffers: placeholders
                 raise SystemExit('vertex buffer %d not understood: format 0x%08x, stride %d, %d vertices, %d bytes'
                                  % (b, fmt, stride, count, size))
             self.vbs.append({'format': fmt, 'count': count, 'stride': stride, 'start': m + off,
-                             'skin': skin, 'influences': ((fmt >> 28 & 7) + 1) // 2})
+                             'skin': skin, 'cloth': cloth,
+                             'influences': 0 if cloth else ((fmt >> 28 & 7) + 1) // 2})
         self.vcount = sum(vb['count'] for vb in self.vbs)
         gtab, itab = m + u32(d, m + 0x14), m + u32(d, m + 0x18)
         self.geoms = []                      # (triangles, index count, file offset of indices)
@@ -99,36 +136,56 @@ class Model:
                 raise SystemExit('geometry %d not understood' % g)
             self.geoms.append((tris, count, off))
         self.slots, self.lods = u16(d, m + 0x13a), u16(d, m + 0x146)
-        mtab = m + u32(d, m + 0xe8)
+        mtab = self.mtab = m + u32(d, m + 0xe8)
         self.meshes = []                     # dict per mesh, geom None for an empty slot
         for i in range(self.slots * self.lods):
             rec = mtab + i * 84
             sphere = struct.unpack_from('<4f', d, rec)
-            ref = u32(d, rec + 16)
-            mesh = {'sphere': sphere, 'geom': None, 'bones': (), 'bones_at': None, 'vb': None}
+            ref, count = u32(d, rec + 16), u16(d, rec + 56)
+            mesh = {'sphere': sphere, 'geom': None, 'bones': (), 'bones_at': None, 'vb': None, 'parts': [],
+                    'skin_at': None, 'rec': rec}
+            if bool(ref) != bool(count):
+                raise SystemExit('mesh %d not understood: %d parts, list at 0x%x' % (i, count, ref))
             if ref:
-                ptr, count, geom = struct.unpack_from('<IHH', d, m + ref)
-                if geom >= len(self.geoms) or not 0 < ptr < self.size:
-                    raise SystemExit('mesh %d not understood' % i)
-                mesh['geom'] = geom
                 mesh['vb'] = u16(d, rec + 68)
                 if mesh['vb'] >= len(self.vbs):
                     raise SystemExit('mesh %d names vertex buffer %d' % (i, mesh['vb']))
-                mesh['bones'] = struct.unpack_from('<%dH' % count, d, m + ptr)
-                mesh['bones_at'] = m + ptr           # file offset of the u16 bone numbers
+            for k in range(count):
+                ptr, n, geom = struct.unpack_from('<IHH', d, m + ref + k * 20)
+                if geom >= len(self.geoms) or not 0 < ptr < self.size:
+                    raise SystemExit('mesh %d part %d not understood' % (i, k))
+                mesh['parts'].append({'geom': geom, 'bones': struct.unpack_from('<%dH' % n, d, m + ptr),
+                                      'bones_at': m + ptr})       # file offset of the u16 bone numbers
+            if count:                        # the first part under the old names
+                mesh.update({k: mesh['parts'][0][k] for k in ('geom', 'bones', 'bones_at')})
+                if u32(d, rec + 32):         # cloth: bone indices and weights per vertex, see vertex()
+                    if u16(d, rec + 64) < self.vbs[mesh['vb']]['count']:
+                        raise SystemExit('mesh %d: %d cloth records for %d vertices'
+                                         % (i, u16(d, rec + 64), self.vbs[mesh['vb']]['count']))
+                    mesh['skin_at'] = m + u32(d, rec + 32)
             self.meshes.append(mesh)
-        used = [x['geom'] for x in self.meshes if x['geom'] is not None]
-        if sorted(used) != list(range(len(self.geoms))):
-            raise SystemExit('meshes and geometries do not match one to one')
+        used = [p['geom'] for x in self.meshes for p in x['parts']]
+        if set(used) != set(range(len(self.geoms))):   # twice: a slot copied by slots.py A+B
+            raise SystemExit('meshes and geometries do not match: %d geometries, the meshes name %s'
+                             % (len(self.geoms), sorted(set(used))))
         gt = m + u32(d, m + 0xe4)
         self.groups = []                     # (id, [slots]); the NPC models have none
         for g in range(u16(d, m + 0x138) if u32(d, m + 0xe4) else 0):
             mask = int.from_bytes(d[gt + g * 68 + 4:gt + g * 68 + 36], 'little')
             self.groups.append((u32(d, gt + g * 68), [k for k in range(256) if mask >> k & 1]))
 
-    def indices(self, mesh):
-        tris, count, off = self.geoms[self.meshes[mesh]['geom']]
-        return struct.unpack_from('<%dH' % count, self.d, off)
+    def draws(self):
+        """(mesh number, part) for every part of every filled mesh. A part has
+        'geom', 'bones' and 'bones_at'; most meshes have one part."""
+        return [(i, p) for i, mesh in enumerate(self.meshes) for p in mesh['parts']]
+
+    def indices(self, mesh, part=None):
+        """The vertex numbers of one part, or of all parts of the mesh."""
+        out = ()
+        for p in self.meshes[mesh]['parts'] if part is None else [part]:
+            tris, count, off = self.geoms[p['geom']]
+            out += struct.unpack_from('<%dH' % count, self.d, off)
+        return out
 
     def offset(self, mesh, v):
         """File offset of vertex v of the buffer that the mesh draws from; the
@@ -142,12 +199,21 @@ class Model:
         """position, bone indices, weights. Only as many indices and weights as
         the format of the buffer holds are returned (1 to 4); the bytes behind
         them are leftovers of the exporter. The indices point into the bone
-        list of the mesh."""
+        list of the part that draws the vertex. A cloth vertex has no weights
+        of its own: they come from the 16-byte record of the mesh (all four,
+        unused ones have weight 0). Without such a record: no indices."""
         d = self.d if data is None else data
         vb = self.vbs[self.meshes[mesh]['vb']]
         o, n = self.offset(mesh, v), vb['influences']
+        pos = struct.unpack_from('<3f', d, o)
+        if vb['cloth']:
+            s = self.meshes[mesh]['skin_at']
+            if s is None:
+                return pos, (), ()
+            s += v * 16
+            return pos, tuple(d[s:s + 4]), tuple(d[s + 8:s + 12])
         s = o + vb['skin']
-        return struct.unpack_from('<3f', d, o), tuple(d[s:s + n]), tuple(d[s + 4:s + 4 + n])
+        return pos, tuple(d[s:s + n]), tuple(d[s + 4:s + 4 + n])
 
     def names(self):
         """{crc32 of the lower case text: text} for every string in main. The
@@ -225,8 +291,8 @@ def cmd_list(path, skl=None):
             member.setdefault(s, []).append(gid)
     owners = {}
     for i, mesh in enumerate(mdl.meshes):
-        if mesh['geom'] is not None:
-            for v in set(mdl.indices(i)):
+        for part in mesh['parts']:
+            for v in set(mdl.indices(i, part)):
                 owners[mesh['vb'], v] = owners.get((mesh['vb'], v), 0) + 1
     used_bones = set()
     for i, mesh in enumerate(mdl.meshes):
@@ -235,20 +301,24 @@ def cmd_list(path, skl=None):
         if mesh['geom'] is None:
             print(head, 'empty')
             continue
-        tris, count, off = mdl.geoms[mesh['geom']]
-        ix = mdl.indices(i)
-        verts = sorted(set(ix))
-        pos = [mdl.vertex(i, v)[0] for v in verts]
-        lo = [min(p[k] for p in pos) for k in range(3)]
-        hi = [max(p[k] for p in pos) for k in range(3)]
-        shared = sum(1 for v in verts if owners[mesh['vb'], v] > 1)
-        used_bones.update(mesh['bones'])
-        print(head, 'geom %2d  buffer %d verts %4d (%d..%d, 0x%x..0x%x%s)  tris %4d  indices %5d at 0x%x  '
-              'box x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f  bones %s'
-              % (mesh['geom'], mesh['vb'], len(verts), verts[0], verts[-1], mdl.offset(i, verts[0]),
-                 mdl.offset(i, verts[-1]) + mdl.vbs[mesh['vb']]['stride'], ', %d shared' % shared if shared else '',
-                 tris, count, off, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2],
-                 ' '.join(label(b) for b in mesh['bones'])))
+        for k, part in enumerate(mesh['parts']):
+            tris, count, off = mdl.geoms[part['geom']]
+            ix = mdl.indices(i, part)
+            verts = sorted(set(ix))
+            pos = [mdl.vertex(i, v)[0] for v in verts]
+            lo = [min(p[k] for p in pos) for k in range(3)]
+            hi = [max(p[k] for p in pos) for k in range(3)]
+            shared = sum(1 for v in verts if owners[mesh['vb'], v] > 1)
+            used_bones.update(part['bones'])
+            if k:
+                head = ' ' * (len(head) - 7) + 'part %2d' % k
+            print(head, 'geom %2d  buffer %d verts %4d (%d..%d, 0x%x..0x%x%s)  tris %4d  indices %5d at 0x%x  '
+                  'box x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f  %sbones %s'
+                  % (part['geom'], mesh['vb'], len(verts), verts[0], verts[-1], mdl.offset(i, verts[0]),
+                     mdl.offset(i, verts[-1]) + mdl.vbs[mesh['vb']]['stride'], ', %d shared' % shared if shared else '',
+                     tris, count, off, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2],
+                     'cloth ' if mdl.vbs[mesh['vb']]['cloth'] else '',
+                     ' '.join(label(b) for b in part['bones'])))
     print()
     for gid, slots in mdl.groups:
         print('group %2d: slots %s' % (gid, ','.join(map(str, slots))))
@@ -271,12 +341,11 @@ def cmd_check(path):
         print('ok  ' if ok else 'FAIL', text)
     seen, ranges, where = {}, [], {}
     in_range = bones_ok = weights_ok = finite = agree = True
-    for i, mesh in enumerate(mdl.meshes):
-        if mesh['geom'] is None:
-            continue
-        tris, count, off = mdl.geoms[mesh['geom']]
+    for i, part in mdl.draws():
+        mesh = mdl.meshes[i]
+        tris, count, off = mdl.geoms[part['geom']]
         ranges.append((off, off + count * 2))
-        ix = set(mdl.indices(i))
+        ix = set(mdl.indices(i, part))
         if max(ix) >= mdl.vbs[mesh['vb']]['count']:
             in_range = False
             continue
@@ -285,9 +354,9 @@ def cmd_check(path):
             where[mesh['vb'], v] = pos
             finite &= all(abs(p) < 100 for p in pos)          # also false for nan
             weights_ok &= sum(w) == 255
-            bones_ok &= all(b < len(mesh['bones']) for b, x in zip(bi, w) if x)
-            real = tuple(sorted((mesh['bones'][b], x) for b, x in zip(bi, w)
-                                if x and b < len(mesh['bones'])))
+            bones_ok &= all(b < len(part['bones']) for b, x in zip(bi, w) if x)
+            real = tuple(sorted((part['bones'][b], x) for b, x in zip(bi, w)
+                                if x and b < len(part['bones'])))
             agree &= seen.setdefault((mesh['vb'], v), real) == real
     report(in_range, 'every index is below the vertex count of its buffer')
     report(len(seen) == mdl.vcount, 'every vertex is used: %d of %d' % (len(seen), mdl.vcount))
@@ -298,7 +367,7 @@ def cmd_check(path):
     report(weights_ok, 'the weights of every vertex add up to 255')
     report(bones_ok, 'every weighted bone index is inside the bone list of its mesh')
     report(agree, 'meshes that share a vertex give it the same skeleton bones')
-    ranges.sort()
+    ranges = sorted(set(ranges))                  # a geometry drawn by two slots counts once
     tiled = all(a[1] <= b[0] < a[1] + 128 for a, b in zip(ranges, ranges[1:]))
     report(tiled, 'index lists follow each other without overlap (gaps below 128 bytes: alignment)')
     ends = sorted((vb['start'], vb['start'] + vb['count'] * vb['stride']) for vb in mdl.vbs) + ranges[:1]
@@ -315,14 +384,13 @@ def cmd_hide(path, out, meshes, lods=False):
         chosen = sorted({l * mdl.slots + c % mdl.slots for c in chosen for l in range(mdl.lods)})
     done, tris_gone = [], 0
     for i in chosen:
-        geom = mdl.meshes[i]['geom']
-        if geom is None:
-            continue
-        tris, count, off = mdl.geoms[geom]
-        first = data[off:off + 2]
-        data[off:off + count * 2] = first * count
-        done.append(i)
-        tris_gone += tris
+        for part in mdl.meshes[i]['parts']:
+            tris, count, off = mdl.geoms[part['geom']]
+            first = data[off:off + 2]
+            data[off:off + count * 2] = first * count
+            tris_gone += tris
+        if mdl.meshes[i]['parts']:
+            done.append(i)
     assert len(data) == len(mdl.d)
     open(out, 'wb').write(data)
     print('%d meshes hidden (%d triangles): %s' % (len(done), tris_gone, ','.join(map(str, done))))
