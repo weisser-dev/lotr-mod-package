@@ -214,6 +214,13 @@ function Set-Viewer3DPackage {
     $tanV = $tanH / $aspect
     $dist = [Math]::Max(($height / 2) * 1.10 / $tanV, $reach * 1.02 / $tanH) / $s.Zoom + $reach * 0.3
     $midY = $b[2] + $height / 2 + $s.OffsetY * $height
+    if ($s.RefHeight -gt 0) {
+        # same scale for every figure: the picture always shows RefHeight metres above the figure's feet,
+        # so a hobbit stands small next to an Uruk and all stand on the same floor line
+        $height = $s.RefHeight
+        $dist = ($height / 2) * 1.10 / $tanV / $s.Zoom + 0.25
+        $midY = $b[2] + $height / 2 + $s.OffsetY * $height
+    }
     $s.Camera.Position = New-Object System.Windows.Media.Media3D.Point3D 0, ($midY + $height * 0.04), $dist
     $look = New-Object System.Windows.Media.Media3D.Vector3D 0, (-$height * 0.04), (-$dist)
     $s.Camera.LookDirection = $look
@@ -301,6 +308,7 @@ function New-Viewer3D {
     #   -Yaw             start angle in degrees
     #   -Zoom            1 = head to toe with a small margin, 1.5 = closer
     #   -OffsetY         moves the camera up (+) or down (-), in body heights
+    #   -RefHeight       metres shown above the feet, the same for every figure (0 = fit each figure to the picture)
     #   -Fps             steps of the turn per second
     #   -Brightness      factor on the light of every figure (on top of the hint in the package)
     #   -NoIdle          do not play the idle loop (figure.w3a); the figure stands in its first pose
@@ -314,6 +322,7 @@ function New-Viewer3D {
         [double]$Yaw = 25,
         [double]$Zoom = 1.0,
         [double]$OffsetY = 0.0,
+        [double]$RefHeight = 0.0,
         [int]$Fps = 30,
         [double]$Brightness = 1.0,
         [switch]$NoIdle,
@@ -404,7 +413,7 @@ function New-Viewer3D {
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds([Math]::Max(10, 1000 / [Math]::Max(1, $Fps)))
     $state = @{
-        Width = $Width; Height = $Height; Zoom = [Math]::Max(0.2, $Zoom); OffsetY = $OffsetY
+        Width = $Width; Height = $Height; Zoom = [Math]::Max(0.2, $Zoom); OffsetY = $OffsetY; RefHeight = $RefHeight
         Camera = $camera; Holder = $holder; Center = $center; Spin = $spin; Shadow = $shadowGeo
         Timer = $timer; Watch = (New-Object System.Diagnostics.Stopwatch); Last = 0.0
         Seconds = $SecondsPerTurn; Name = ''; Package = ''; Wanted = (-not $NoStart)

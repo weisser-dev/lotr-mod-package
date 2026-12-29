@@ -33,6 +33,20 @@ later chapters and online play are not tested.
 Not installed yet, on our list: the [Environments](https://www.nexusmods.com/lotrwarinthenorthle/mods/18)
 and [FX](https://www.nexusmods.com/lotrwarinthenorthle/mods/21) parts of the 4K remaster.
 
+## Figures in their own size
+
+A hero slot gives every figure the size of its hero: the warrior slot is dwarf sized, the ranger a man, the mage a woman.
+Big orcs looked squashed there and hobbits stretched. A figure folder may therefore bring its own skeleton and animations:
+
+1. `tools/sklscale.py HERO.skl OUT.skl --fit FIGURE.skl` gives the hero skeleton the bone lengths of the figure.
+2. `tools/refit.py` binds the figure's model to that skeleton (`tools/mdlscale.py` shrinks a model first, if wanted).
+3. `tools/animscale.py HERO.skl OUT.skl ANIMATIONS-IN ANIMATIONS-OUT` re-encodes the hero's clips for the new bone lengths.
+
+The Hero Editor copies skeleton and animations together with the model and puts the originals back when the team changes.
+Seen in the game (movement test in Fornost): Azog and Bolg at full size, hobbits at hobbit height, Agandaur, Arwen and
+Elrond on the mage. The fitted Carn Dum summoner crashed while loading and stays on the plain hero skeleton.
+Cutscenes, doorways and the camera for 2.7 m figures are not checked yet.
+
 ## Installer and Mod Manager
 
 [`installer/`](installer) is a small Windows program (`LotrModInstaller.exe`, under Releases, or build it

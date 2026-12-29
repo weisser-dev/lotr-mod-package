@@ -215,26 +215,33 @@ if (Test-Path (Join-Path $here 'Viewer3D.ps1')) { . (Join-Path $here 'Viewer3D.p
 $python = @(Get-ChildItem (Join-Path (Split-Path -Parent $here) 'python') -Recurse -Filter python.exe -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName) + @(Get-Command python.exe -ErrorAction SilentlyContinue | ForEach-Object Source) | Select-Object -First 1
 $sklOf = @{ warrior = 'dwarf'; mage = 'female_skeleton'; ranger = 'male_skeleton' }
 $animOf = @{ warrior = 'dwarf'; mage = 'elf_female'; ranger = 'human_male' }
-function Figure3D($name, $height) {   # the viewer element for a body in races\, a standard hero or a preset; or $null
-  if (-not (Get-Command New-Viewer3D -ErrorAction SilentlyContinue) -or $no3d[$name]) { return $null }
-  $pkg = Join-Path $models3d $name
-  if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d')) -or (-not $tried3d[$name] -and -not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3a')))) {   # no package yet, or one without the idle loop: export (once per session)
-    $tried3d[$name] = $true
-    $s = $slotNames | Where-Object { $races[$_] -contains $name -or $slots[$_].hero -eq $name -or $slots[$_].preset -eq $name } | Select-Object -First 1
-    $from = $null; $how = 'export'
+function Figure3D($name, $height, $slot = $null) {   # the viewer element for a body in races\, a standard hero or a preset; or $null
+  if (-not (Get-Command New-Viewer3D -ErrorAction SilentlyContinue)) { return $null }
+  $in = @($slotNames | Where-Object { $races[$_] -contains $name -or $slots[$_].hero -eq $name -or $slots[$_].preset -eq $name })
+  $s = $(if ($slot -and $in -contains $slot) { $slot } else { $in | Select-Object -First 1 })
+  $id = $(if ($in.Count -gt 1) { "$name@$s" } else { $name })   # a body offered on two slots has two sizes, so two packages
+  if ($no3d[$id]) { return $null }
+  $pkg = Join-Path $models3d $id
+  if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d')) -or (-not $tried3d[$id] -and -not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3a')))) {   # no package yet, or one without the idle loop: export (once per session)
+    $tried3d[$id] = $true
+    $from = $null; $how = 'export'; $body = $null
     if ($s -and $slots[$s].hero -eq $name) { $from = Join-Path $vanilla $s; $how = 'hero' }
     elseif ($s -and $slots[$s].preset -eq $name) { $from = Join-Path $presets $name; $how = 'hero' }
-    elseif ($s) { $from = Get-ChildItem (Join-Path $here "races\$s\$name\res\characters") -Recurse -Filter tattoo_00.s2.mdl -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName }
-    if ($python -and $from -and (Test-Path -LiteralPath $from)) { try { & $python -I (Join-Path $here 'export3d.py') $how $from $pkg --res (Join-Path $Game 'res') --skl (Join-Path $Game "res\characters\players\$($sklOf[$s])\skeleton\_bin\pc64\skeleton.s2.skl") --anim (Join-Path $Game "res\characters\players\$($animOf[$s])\animations\character_select\_bin\pc64\character_select.s2.anim") --arms 55 --name $name 2>&1 | Out-Null } catch { } }
-    if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d'))) { $no3d[$name] = $true; return $null } }
-  $key = "$name|$([int]$height)"
-  if (-not $viewers[$key]) { try { $viewers[$key] = New-Viewer3D -Package $pkg -Width ([int]($height * 0.8)) -Height ([int]$height) -Brightness 1.5 -SecondsPerTurn 24 } catch { $no3d[$name] = $true; return $null } }
+    elseif ($s) { $body = Join-Path $here "races\$s\$name"; $from = Get-ChildItem (Join-Path $body 'res\characters') -Recurse -Filter tattoo_00.s2.mdl -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName }
+    # skeleton and idle clip: the body's own when it brings them (a figure with its own proportions), else the untouched hero's
+    $skl = "res\characters\players\$($sklOf[$s])\skeleton\_bin\pc64\skeleton.s2.skl"; $anim = "res\characters\players\$($animOf[$s])\animations\character_select\_bin\pc64\character_select.s2.anim"
+    $sklFile = @($body, (Join-Path $vanilla $s), $Game | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ $skl)) } | Select-Object -First 1 | ForEach-Object { Join-Path $_ $skl })[0]
+    $animFile = @($body, (Join-Path $vanilla $s), $Game | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ $anim)) } | Select-Object -First 1 | ForEach-Object { Join-Path $_ $anim })[0]
+    if ($python -and $from -and (Test-Path -LiteralPath $from)) { try { & $python -I (Join-Path $here 'export3d.py') $how $from $pkg --res (Join-Path $Game 'res') --skl $sklFile --anim $animFile --arms 55 --weapon $s --name $name 2>&1 | Out-Null } catch { } }
+    if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d'))) { $no3d[$id] = $true; return $null } }
+  $key = "$id|$([int]$height)"
+  if (-not $viewers[$key]) { try { $viewers[$key] = New-Viewer3D -Package $pkg -Width ([int]($height * 0.8)) -Height ([int]$height) -Brightness 1.5 -SecondsPerTurn 0 -Yaw 0 -RefHeight 2.9 } catch { $no3d[$id] = $true; return $null } }
   $v = $viewers[$key]; if ($v.Parent) { $v.Parent.Child = $null }; $v }
-function Picture([string[]]$names, $height, $fill = $false) {
+function Picture([string[]]$names, $height, $fill = $false, $slot = $null) {
   # The first that exists: a folder <name>\ with frames (played back and forth) or <name>.jpg; else an empty frame.
   # $fill: use the full width and show the upper part of the picture.
   $box = New-Object Windows.Controls.Border -Property @{ Height = $height; Margin = '0,8,0,8'; Background = '#0e1115'; CornerRadius = '4'; ClipToBounds = $true }
-  foreach ($n in $names) { $m3 = $(if ($n -like 'races\*') { $n.Substring(6) } elseif ($slots.Values | Where-Object { $_.hero -eq $n -or $_.preset -eq $n }) { $n }); if ($m3) { $v = Figure3D $m3 $height; if ($v) { $box.Child = $v; return $box } }
+  foreach ($n in $names) { $m3 = $(if ($n -like 'races\*') { $n.Substring(6) } elseif ($slots.Values | Where-Object { $_.hero -eq $n -or $_.preset -eq $n }) { $n }); if ($m3) { $v = Figure3D $m3 $height $slot; if ($v) { $box.Child = $v; return $box } }
     $frames = @(Get-ChildItem (Join-Path $pics $n) -Filter *.jpg -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
     if (-not $frames) { $f = Join-Path $pics "$n.jpg"; if (Test-Path -LiteralPath $f) { $frames = @($f) } }
     if (-not $frames) { continue }
@@ -266,7 +273,7 @@ function Render {
         $who = switch ($team[$s].mode) { 'standard' { $d.hero } 'preset' { $d.preset } default { $team[$s].name } }
         $own = if ($team[$s].mode -eq 'hero') { Own $s | Where-Object { $_.name -eq $who } | Select-Object -First 1 }
         $sp.Children.Add((Text $d.title 24 '#9aa3ad')) | Out-Null
-        $sp.Children.Add((Picture $(if ($team[$s].mode -eq 'race') { "races\$who" } elseif ($own) { "heroes\$who", $(if ($own.race -ne $d.race) { "races\$($own.race)" } else { "heroes\$who" }), "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) ($h * 1.16) $true)) | Out-Null
+        $sp.Children.Add((Picture $(if ($team[$s].mode -eq 'race') { "races\$who" } elseif ($own) { "heroes\$who", $(if ($own.race -ne $d.race) { "races\$($own.race)" } else { "heroes\$who" }), "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) ($h * 1.16) $true $s)) | Out-Null
         Line $sp $(if ($team[$s].mode -eq 'race') { Shown-Name $s } else { $who }) $active 38
         $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$(Volk-Of $s $own.race) · $($own.origin)" } 'race' { "$(Volk-Of $s $who) · Legende" + $(if (@(Alias-List $s).Count -gt 1) { '   ▲▼ Name' }) } default { $d.race } }) 22 '#7d8792')) | Out-Null
         $st = (Race-Info $s).stats; $was = $statAt[$s].was   # start values: the figure's own, else those of the slot's hero
@@ -278,7 +285,7 @@ function Render {
     'create' { $head.Text = 'NEUEN HELDEN ERSTELLEN'; $n = $state.new; $d = $slots[$n.slot]; $rows = @(CreateRows); $k = $rows[$state.row]
       0..1 | ForEach-Object { $body.ColumnDefinitions.Add((New-Object Windows.Controls.ColumnDefinition)) }
       $left = Panel 0 $false; $left.Children.Add((Text $(if ($n.look.Contains("$k")) { "$($labels[$k]) $($n.look[$k] + 1)" } else { "$($d.title) · $(Volk-Of $n.slot $n.race)" }) 24 '#9aa3ad')) | Out-Null
-      $left.Children.Add((Picture $(if ($n.race -ne $d.race) { "races\$($n.race)", $d.hero } elseif ($n.look.Contains("$k")) { "$($n.slot)\$k-$($n.look[$k])", $d.hero } else { $d.hero }) ($h * 1.15))) | Out-Null
+      $left.Children.Add((Picture $(if ($n.race -ne $d.race) { "races\$($n.race)", $d.hero } elseif ($n.look.Contains("$k")) { "$($n.slot)\$k-$($n.look[$k])", $d.hero } else { $d.hero }) ($h * 1.15) $false $n.slot)) | Out-Null
       $sp = Panel 1 $true
       for ($r = 0; $r -lt $rows.Count; $r++) { $x = $rows[$r]
         $t = switch ($x) { 'slot' { "Klasse:   $($d.title)" } 'volk' { "Volk:   $(Volk-Of $n.slot $n.race)" } 'race' { "Vorlage:   $($n.race)" } 'name' { "Name:   $($n.name)" } 'origin' { "Herkunft:   $($n.origin)" } 'save' { 'Speichern' } default { '{0}:   {1} / {2}' -f $labels[$x], ($n.look[$x] + 1), $d.looks[$x] } }

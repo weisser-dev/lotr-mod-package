@@ -7,7 +7,7 @@ for Viewer3D.ps1: the mesh as text and its diffuse textures as PNG.
                        [--skl HERO.s2.skl] [--arms DEGREES] [--max-size 1024]
                        [--skip SLOTS] [--only SLOTS] [--name TEXT]
                        [--anim SET.s2.anim] [--clip character_select_idle_1] [--frames 40] [--legs auto]
-                       [--add MODEL2.s2.mdl ...]
+                       [--add MODEL2.s2.mdl ...] [--weapon MODEL[@BONE[@OPTIONS]] ...]
     export3d.py hero   FOLDER OUT_DIR --res RES_ROOT ... (same options)
 
 --anim (needs --skl): the figure stands in the idle pose of the game's hero selection and the
@@ -15,6 +15,13 @@ loop of that clip is baked into figure.w3a (--frames key poses; 1 = the pose alo
 bones of the body follow the clip. A figure in a robe keeps its legs nearly still (--legs 0..1
 sets it by hand), one with wide sleeves keeps its arms down (at --arms degrees, at least 68).
 --add draws further models of the same skeleton with the figure (armour, hair, beard, eyes).
+--weapon (needs --skl, may be given several times) puts a weapon model on a bone of the figure;
+it follows that bone through the idle loop. MODEL: a file, a path below a res root such as
+equipment\\weapons\\2hw_axe_02-long_dwf_2, or auto (the start weapons of the hero class that
+--anim / --skl belong to) / warrior / ranger / mage. BONE: r (right hand, default), l, shield,
+a bone name or #crc32. OPTIONS, comma separated: flip, turn, shift=M, scale=F, lay, skl=FILE,
+slots=LIST (see parse_weapons). The clip character_select_idle_1 is made for a two-handed
+weapon (warrior), sword right + bow left (ranger), a staff standing on the ground (mage).
 hero: FOLDER holds one hero look laid out like the game (FOLDER\\res\\characters\\players\\...,
 FOLDER\\res\\equipment\\armor\\...); body, armour set, hair, beard and eyes go into one package.
 
@@ -566,9 +573,10 @@ def smooth(lo, hi, x):
 # ------------------------------------------------------------- animation ---
 
 class Animation:
-    """.s2.anim: clips of one skeleton. main (file offset in u32 at 16): +0x10 u32 clip count, then from
-    +0x18 one 48-byte record per clip: u32 -> name, float seconds, u32 -> track table, float,
-    16 bytes 0, u32 track count (= bones of the skeleton), 12 bytes 0.
+    """.s2.anim: clips of one skeleton. main (file offset in u32 at 16): +0 u32 -> clip records
+    (0x18 in most files, further back in some combat sets), +0x10 u32 clip count; one 48-byte
+    record per clip: u32 -> name, float seconds, u32 -> track table, float, 16 bytes 0,
+    u16 track count (= bones of the skeleton; the two bytes behind it are not always 0).
     Track table: 20 bytes per bone: u32 -> data (0 = none), u32 0, u32 crc32 of the bone name,
     u32 bone number, u16 0, u16 kind. kind is a set of bits:
         0x20 one rotation      0x04 rotation keys
@@ -585,11 +593,14 @@ class Animation:
         d = open(path, 'rb').read()
         self.m = m = d[u32(d, 16):]                  # main; a resource table may come first
         self.clips = {}
+        first = u32(m, 0)
+        if not 0x18 <= first <= len(m) - 48:
+            first = 0x18
         for c in range(u32(m, 0x10)):
-            rec = 0x18 + c * 48
+            rec = first + c * 48
             name_at, seconds, table = struct.unpack_from('<IfI', m, rec)
             name = m[name_at:m.index(b'\0', name_at)].decode('latin-1')
-            self.clips[name] = (seconds, table, u32(m, rec + 0x20))
+            self.clips[name] = (seconds, table, u16(m, rec + 0x20))
 
     def tracks(self, clip):
         """{bone name hash: (times, positions or None, rotations or None)}; times in 0..1"""
@@ -1048,6 +1059,197 @@ def build_meshes(mdl, slots, pose=None, drape=None, positions_only=False):
     return result
 
 
+# --------------------------------------------------------------- weapons ---
+
+# short names for --weapon MODEL@BONE
+WEAPON_BONES = {'r': 'bone_r_weapon', 'l': 'bone_l_weapon', 'shield': 'bone_shield', '': 'bone_r_weapon'}
+
+# --weapon auto: what a new hero of each class holds in the hero selection. Paths below a res
+# root. The clip character_select_idle_1 is made for these: the warrior carries a two-handed
+# axe across the body (right hand at the grip, left hand further up the shaft), the ranger a
+# long sword in the right hand with the point to the ground and a bow in the left fist, the
+# mage stands her staff on the ground with the right hand.
+# loottable.s2.sdf start_loot: warrior iw=w2_001 (+ crossbow xb_001), ranger iw=s2_002 + bow
+# bw_002, mage iw=st_003. Which model an item code shows was not found in any table; the
+# models here are chosen by the looks of new heroes in the game and by name. The crossbow or
+# bow that the game hangs on the back outside the hero selection is not drawn by `auto`.
+CLASS_WEAPONS = {
+    'warrior': [('equipment/weapons/2hw_axe_02-long_dwf_2/0/_bin/pc64/0.s2.mdl', 'r', '')],
+    'ranger': [('equipment/weapons/2hs_sword_02-bas_gen_1/0/_bin/pc64/0.s2.mdl', 'r', ''),
+               ('equipment/weapons/bows/bow_bow_02-ranger_gen_1/0/_bin/pc64/0.s2.mdl', 'l', '')],
+    'mage': [('equipment/weapons/staff_staff_01-med_gen_1/0/_bin/pc64/0.s2.mdl', 'r', '')],
+}
+CLASS_WORDS = (('warrior', ('dwarf',)), ('ranger', ('human_male', 'male_skeleton')), ('mage', ('elf_female', 'female_skeleton')))
+
+
+def bone_hash(name):
+    """crc32 of a bone name; '#04ba186e' gives the number itself (bones whose name is not known)."""
+    return int(name[1:], 16) if name.startswith('#') else zlib.crc32(name.lower().encode())
+
+
+def hero_class(*paths):
+    """warrior / ranger / mage from the path of the skeleton or the animation set, or None."""
+    for path in paths:
+        low = (path or '').replace('\\', '/').lower()
+        for name, words in CLASS_WORDS:
+            if any('/%s/' % w in low for w in words):
+                return name
+    return None
+
+
+def parse_weapons(values, roots, skl=None, anim=None, log=print):
+    """--weapon values -> [(model file, bone name, {option: value})].
+    MODEL[@BONE[@OPTION,OPTION...]]; MODEL is a file, or a path below one of the res roots
+    (with or without \\_bin\\pc64\\<name>.s2.mdl), or auto / warrior / ranger / mage for the
+    table above. BONE: r (default) l shield, or the name of any bone of the skeleton.
+    Options: flip (turned half round its long axis; on bone_l_weapon, the mirror image of the
+    right one, a weapon is turned so by itself and flip turns it back), turn (end over end: the point where the
+    pommel was), shift=METRES (moved along its long axis towards the point), scale=FACTOR,
+    lay (for a bone on the back: the weapon lies along the bone's y axis, flat on its x axis),
+    skl=FILE (the model is a figure that carries the weapon as a mesh on that bone of its own
+    skeleton FILE), slots=LIST (only these mesh slots of the model)."""
+    out = []
+    for value in values:
+        fields = value.split('@')
+        model, bone = fields[0], fields[1] if len(fields) > 1 else ''
+        opts = {}
+        for o in (fields[2].split(',') if len(fields) > 2 else []):
+            if o:
+                k, _, v = o.partition('=')
+                opts[k.lower()] = v or True
+        if model.lower() in ('auto', 'warrior', 'ranger', 'mage'):
+            cls = hero_class(anim, skl) if model.lower() == 'auto' else model.lower()
+            if cls is None:
+                log('--weapon auto: the class is not clear from --anim / --skl, no weapon')
+                continue
+            todo = [(m, b, dict(opts)) for m, b, _ in CLASS_WEAPONS[cls] if not bone or bone.lower() == b]
+        else:
+            todo = [(model, bone, opts)]
+        for model, bone, opts in todo:
+            path = model if os.path.isfile(model) else None
+            if path is None:
+                rel = model.replace('\\', '/').strip('/')
+                leaf = rel.split('/')[-1]
+                for root in roots:
+                    for cand in (rel, '%s/_bin/pc64/%s.s2.mdl' % (rel, leaf), '%s/0/_bin/pc64/0.s2.mdl' % rel):
+                        f = os.path.join(root, *cand.split('/'))
+                        if os.path.isfile(f):
+                            path = path or f
+            if path is None:
+                log('weapon model not found: ' + model)
+                continue
+            out.append((path, WEAPON_BONES.get(bone.lower(), bone), opts))
+    return out
+
+
+def weapon_shape(path, bone, opts, log=print):
+    """One weapon, in the space of the bone that carries it: (model, [per slot: slot, material,
+    vertices (x y z, nx ny nz, u v) and triangles]).
+    A weapon model lies along its z axis, grip at the origin, point or head at +z, edge along
+    x, flat side along y. The weapon bones of the skeletons look along the weapon with their x
+    axis (point at +x), the edge lies along their y axis: bone = (z, x, y) of the model.
+    With skl=FILE the model is a figure (Agandaur) whose weapon is a mesh on that bone of its
+    own skeleton; its bind pose gives the place in the bone directly."""
+    mdl = Model(open(path, 'rb').read())
+    d, own, pick = mdl.d, None, None
+    if opts.get('skl'):
+        own_skel = skeleton(opts['skl'])
+        own = next((i for i, (_, _, h) in enumerate(own_skel) if h == bone_hash(bone)), None)
+        if own is None:
+            log('%s has no bone %s' % (opts['skl'], bone))
+            return mdl, []
+        inv = own_skel[own][0]
+    slots = [s for s in range(mdl.slots) if mdl.meshes[s] is not None and mdl.meshes[s]['vb'] < len(mdl.vbs)
+             and mdl.vbs[mdl.meshes[s]['vb']]['ok']] if own is not None else mdl.visible_slots()
+    if opts.get('slots'):
+        pick = parse_slots(opts['slots'])
+        slots = [s for s in slots if s in pick]
+    # in the weapon's own frame (x along it, y edge, z flat side): flip, turn, scale, shift
+    flip = bool(opts.get('flip')) != (bone.lower() == 'bone_l_weapon')      # the left bone mirrors the right
+    sy = (-1.0 if flip else 1.0) * (-1.0 if opts.get('turn') else 1.0)
+    sx, sz = -1.0 if opts.get('turn') else 1.0, -1.0 if flip else 1.0
+    scale, shift, lay = float(opts.get('scale', 1.0)), float(opts.get('shift', 0.0)), bool(opts.get('lay'))
+    out = []
+    for s in slots:
+        mesh = mdl.meshes[s]
+        vb = mdl.vbs[mesh['vb']]
+        ix = mdl.indices(s)
+        used = sorted(set(ix))
+        if not used or used[-1] >= vb['count']:
+            continue
+        stride, start, skin, n_inf = vb['stride'], vb['start'], vb['skin'], vb['influences']
+        if own is not None and pick is None:
+            # of a figure only the meshes that hang on this bone
+            if not n_inf or skin is None:
+                continue
+            on = 0
+            for v in used:
+                o = start + v * stride
+                top = max(zip(d[o + skin + 4:o + skin + 4 + n_inf], d[o + skin:o + skin + n_inf]))[1]
+                on += top < len(mesh['bones']) and mesh['bones'][top] == own
+            if on < 0.9 * len(used):
+                continue
+        verts = []
+        for v in used:
+            o = start + v * stride
+            x, y, z, _, nx, ny, nz = struct.unpack_from('<7f', d, o)
+            if own is not None:
+                x, y, z, nx, ny, nz = (inv[0][0] * x + inv[0][1] * y + inv[0][2] * z + inv[0][3],
+                                       inv[1][0] * x + inv[1][1] * y + inv[1][2] * z + inv[1][3],
+                                       inv[2][0] * x + inv[2][1] * y + inv[2][2] * z + inv[2][3],
+                                       inv[0][0] * nx + inv[0][1] * ny + inv[0][2] * nz,
+                                       inv[1][0] * nx + inv[1][1] * ny + inv[1][2] * nz,
+                                       inv[2][0] * nx + inv[2][1] * ny + inv[2][2] * nz)
+            else:
+                x, y, z, nx, ny, nz = z, x, y, nz, nx, ny
+            x, y, z, nx, ny, nz = sx * x * scale + shift, sy * y * scale, sz * z * scale, sx * nx, sy * ny, sz * nz
+            if lay:
+                x, y, z, nx, ny, nz = z, x, y, nz, nx, ny
+            uv = struct.unpack_from('<2f', d, o + vb['uv']) if vb['uv'] is not None else (0.0, 0.0)
+            verts.append((x, y, z, nx, ny, nz, uv))
+        number = {v: k for k, v in enumerate(used)}
+        tris = [(number[ix[k]], number[ix[k + 1]], number[ix[k + 2]]) for k in range(0, len(ix) - 2, 3)]
+        tris = [t for t in tris if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]]
+        if tris:
+            out.append({'slot': s, 'material': mesh['material'], 'verts': verts, 'tris': tris})
+    return mdl, out
+
+
+def place_weapon(shape, skel, bone, pose=None, positions_only=False):
+    """The meshes of weapon_shape in the pose (None = bind pose), in the form build_meshes gives.
+    The weapon is stiff and goes with its one bone."""
+    m = mat_inv(skel[bone][0])                       # bone -> model space in the bind pose
+    if pose is not None:
+        m = mat_mul(pose[bone], m)
+    result = []
+    for part in shape:
+        pos, nrm, uvs = [], [], []
+        for x, y, z, nx, ny, nz, uv in part['verts']:
+            px, py, pz = (m[i][0] * x + m[i][1] * y + m[i][2] * z + m[i][3] for i in range(3))
+            pos.append((px, pz, -py))
+            if not positions_only:
+                qx, qy, qz = (m[i][0] * nx + m[i][1] * ny + m[i][2] * nz for i in range(3))
+                ln = math.sqrt(qx * qx + qy * qy + qz * qz)
+                if not 1e-6 < ln < 1e6:
+                    qx, qy, qz, ln = 0.0, -1.0, 0.0, 1.0
+                nrm.append((qx / ln, qz / ln, -qy / ln))
+                uvs.append(uv)
+        if positions_only:
+            result.append({'slot': part['slot'], 'pos': pos})
+            continue
+        tris, agree = part['tris'], 0
+        for a, b, c in tris[:400]:                   # counter-clockwise seen from where the normals point
+            pa, pb, pc = pos[a], pos[b], pos[c]
+            ux, uy, uz = pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]
+            vx, vy, vz = pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]
+            n = nrm[a]
+            agree += 1 if (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] > 0 else -1
+        if agree < 0:
+            tris = [(a, c, b) for a, b, c in tris]
+        result.append({'slot': part['slot'], 'material': part['material'], 'pos': pos, 'nrm': nrm, 'uv': uvs, 'tris': tris})
+    return result
+
+
 def drop_clear_triangles(m, w, h, alpha):
     """Removes triangles whose texture is see-through everywhere (seven samples).
     The viewer blends without sorting, and an invisible triangle would still
@@ -1084,7 +1286,7 @@ def write_animation(path, slots, frames, seconds):
 LIGHT_TARGET, LIGHT_MAX = 62.0, 2.0       # wanted mean texture brightness (0..255), largest light factor
 
 
-def write_package(out_dir, name, meshes, light=1.0):
+def write_package(out_dir, name, meshes, light=1.0, frame=None):
     """figure.w3d, text, numbers separated by blanks:
         W3D 1
         name <text>
@@ -1095,8 +1297,11 @@ def write_package(out_dir, name, meshes, light=1.0):
         P x y z x y z ...        N the same for normals        T u v u v ...        I a b c ...
     The four lists are in the form that the WPF Parse() methods of Point3DCollection,
     Vector3DCollection, PointCollection and Int32Collection read."""
-    lo = [min(p[k] for m in meshes for p in m['pos']) for k in range(3)]
-    hi = [max(p[k] for m in meshes for p in m['pos']) for k in range(3)]
+    # frame: the meshes the bounds are taken from (the figure without what it holds, so that a
+    # long staff does not change the size at which the viewer shows the figure)
+    frame = frame or meshes
+    lo = [min(p[k] for m in frame for p in m['pos']) for k in range(3)]
+    hi = [max(p[k] for m in frame for p in m['pos']) for k in range(3)]
     cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
 
     def rank(m):
@@ -1147,9 +1352,11 @@ PART = 1000                              # slot numbers of the 2nd, 3rd... model
 
 
 def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, only=None, name=None, log=print,
-           anim=None, clip='character_select_idle_1', frames=40, body_only=True, legs=None, more=(), hero=False):
+           anim=None, clip='character_select_idle_1', frames=40, body_only=True, legs=None, more=(), hero=False,
+           weapons=()):
     """model: the body. more: further models on the same skeleton that are drawn with it
-    (armour pieces, hair, beard, eyes of a hero); skip/only count for the body alone."""
+    (armour pieces, hair, beard, eyes of a hero); skip/only count for the body alone.
+    weapons: --weapon values (see parse_weapons); each is drawn stiff on its bone."""
     t0 = time.time()
     parts = []                               # (model, its slots)
     for k, path in enumerate([model] + list(more)):
@@ -1166,6 +1373,25 @@ def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, 
             log('%s is not bound to the skeleton %s (%.0f %% of it far from its bones): kept in its bind pose'
                 % (model, skl, worst * 100))
             skl = anim = None
+    held = []                                # (model, bone number, shape) of every weapon
+    if weapons and not skl:
+        log('--weapon needs --skl (and a figure that is bound to it): no weapon drawn')
+    elif weapons:
+        skel = skeleton(skl)
+        for path, bone, opts in parse_weapons(weapons, roots, skl, anim, log):
+            b = next((i for i, (_, _, h) in enumerate(skel) if h == bone_hash(bone)), None)
+            if b is None:
+                log('%s has no bone %s: %s not drawn' % (skl, bone, path))
+                continue
+            try:
+                wmdl, shape = weapon_shape(path, bone, opts, log)
+            except (OSError, ValueError, struct.error, IndexError, SystemExit) as e:
+                log('weapon %s not read: %s' % (path, e))
+                continue
+            if shape:
+                held.append((wmdl, b, shape))
+            else:
+                log('nothing to draw in weapon ' + path)
     pose, drape = arm_pose(skeleton(skl), arms) if skl and arms and not anim else (None, None)
     poses = []
     if anim:
@@ -1176,7 +1402,12 @@ def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, 
             raise SystemExit('no clip %s in %s; it has: %s' % (clip, anim, ', '.join(sorted(an.clips))))
         tracks = an.tracks(clip)
         if body_only:
-            tracks = {h: t for h, t in tracks.items() if h in BODY}
+            keep = set(BODY)
+            for _, b, _ in held:             # a held weapon follows its bone (and what carries that bone)
+                while b is not None and skel[b][2] not in keep:
+                    keep.add(skel[b][2])
+                    b = skel[b][1]
+            tracks = {h: t for h, t in tracks.items() if h in keep}
         seconds = an.clips[clip][0]
         frames = max(1, frames)
         if legs is None:                     # auto: a robe keeps the legs nearly still
@@ -1189,6 +1420,25 @@ def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, 
                 for part in ('clavicle', 'upperarm', 'forearm', 'foretwist', 'hand'):
                     hold.setdefault(zlib.crc32(('bip01 %s %s' % (side, part)).encode()), IDENTITY)
         poses = [clip_pose(skel, tracks, k / frames, legs=legs, hold=hold) for k in range(frames)]
+        if hold and held:
+            # the arms hang, but a weapon keeps the direction and height the clip gives it (a
+            # staff still stands on the ground) and only moves sideways to where the hand is now
+            free = [clip_pose(skel, tracks, k / frames, legs=legs) for k in range(frames)]
+            for b in {b for _, b, _ in held}:
+                j = b
+                while j is not None and skel[j][2] not in hold:
+                    j = skel[j][1]
+                if j is None:
+                    continue
+                o = mat_inv(skel[j][0])
+                o = (o[0][3], o[1][3], o[2][3])
+                for pose_k, free_k in zip(poses, free):
+                    now, then = ([m[i][0] * o[0] + m[i][1] * o[1] + m[i][2] * o[2] + m[i][3] for i in range(2)]
+                                 for m in (pose_k[j], free_k[j]))
+                    m = [list(row) for row in free_k[b]]
+                    m[0][3] += now[0] - then[0]
+                    m[1][3] += now[1] - then[1]
+                    pose_k[b] = m
         yaw = facing(skel, poses)
         turn = rotation_about((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), -yaw)      # face the front on average
         poses = [Pose(mat_mul(turn, m) for m in pose) for pose in poses]
@@ -1202,12 +1452,20 @@ def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, 
             meshes.append(m)
     if not meshes:
         raise SystemExit('nothing to draw in ' + model)
+    models = [mdl for mdl, _ in parts]
+    if held:
+        skel = skeleton(skl)
+    for wmdl, b, shape in held:
+        for m in place_weapon(shape, skel, b, pose):
+            m['part'], m['own'], m['slot'], m['held'] = len(models), m['slot'], m['slot'] + len(models) * PART, True
+            meshes.append(m)
+        models.append(wmdl)
     os.makedirs(out_dir, exist_ok=True)
     done = {}                                # (texture, mask) -> (file, mode)
     alphas = {}                              # file -> (width, height, alpha channel)
     lums = {}                                # file -> mean brightness 0..255 of its solid texels
     for m in meshes:
-        mdl = parts[m['part']][0]
+        mdl = models[m['part']]
         t = mdl.diffuse(m['material'])
         m['texture'], m['mode'] = None, 'opaque'
         if t is None:
@@ -1271,15 +1529,19 @@ def export(model, out_dir, roots, skl=None, arms=0.0, max_size=1024, skip=None, 
             for k, (mdl, _) in enumerate(parts):
                 own = [m['own'] for m in drawn if m['part'] == k]
                 frame += [m['pos'] for m in build_meshes(mdl, own, pose_k, drape, positions_only=True)]
+            for k, (wmdl, b, shape) in enumerate(held):
+                own = [m['own'] for m in drawn if m['part'] == len(parts) + k]
+                frame += [m['pos'] for m in place_weapon([p for p in shape if p['slot'] in own], skel, b, pose_k, positions_only=True)]
             frames_pos.append(frame)
         write_animation(anim_file, keep, frames_pos, seconds)
     elif os.path.exists(anim_file):
         os.remove(anim_file)
     # light hint: figures with dark textures (Agandaur, the black riders) get more light
-    weight = sum(len(m['tris']) for m in drawn if m['texture'] in lums) or 1
-    mean = sum(lums[m['texture']] * len(m['tris']) for m in drawn if m['texture'] in lums) / weight
+    body = [m for m in drawn if not m.get('held')] or drawn          # the figure without what it holds
+    weight = sum(len(m['tris']) for m in body if m['texture'] in lums) or 1
+    mean = sum(lums[m['texture']] * len(m['tris']) for m in body if m['texture'] in lums) / weight
     light = max(1.0, min(LIGHT_MAX, LIGHT_TARGET / max(mean, 1.0))) if lums else 1.0
-    write_package(out_dir, name or os.path.basename(os.path.abspath(out_dir)), drawn, light)
+    write_package(out_dir, name or os.path.basename(os.path.abspath(out_dir)), drawn, light, frame=body)
     used = {m['texture'] for m in drawn}
     for f in os.listdir(out_dir):            # pictures of an earlier export of this package
         if f.lower().endswith('.png') and f not in used:
@@ -1343,7 +1605,7 @@ def main(argv):
     if len(argv) >= 3 and argv[0] in ('export', 'hero'):
         args = argv[1:]
         args0 = [a for a in args if not a.startswith('--')][:1] or ['']
-        opt = {'--add': [], '--res': [], '--skl': None, '--arms': '0', '--max-size': '1024', '--skip': '', '--only': '', '--name': None,
+        opt = {'--add': [], '--weapon': [], '--res': [], '--skl': None, '--arms': '0', '--max-size': '1024', '--skip': '', '--only': '', '--name': None,
                '--anim': None, '--clip': 'character_select_idle_1', '--frames': '40', '--legs': 'auto', '--bones': 'body'}
         rest = []
         while args:
@@ -1351,7 +1613,7 @@ def main(argv):
             if a in opt:
                 if not args:
                     raise SystemExit(a + ' needs a value')
-                if a in ('--res', '--add'):
+                if a in ('--res', '--add', '--weapon'):
                     opt[a].append(args.pop(0))
                 else:
                     opt[a] = args.pop(0)
@@ -1367,7 +1629,8 @@ def main(argv):
             export(rest[0], rest[1], opt['--res'], more=more, hero=argv[0] == 'hero', skl=opt['--skl'], arms=float(opt['--arms']),
                    max_size=int(opt['--max-size']), skip=parse_slots(opt['--skip']), only=parse_slots(opt['--only']),
                    name=opt['--name'], anim=opt['--anim'], clip=opt['--clip'], frames=int(opt['--frames']),
-                   body_only=opt['--bones'] != 'all', legs=None if opt['--legs'] == 'auto' else float(opt['--legs']))
+                   body_only=opt['--bones'] != 'all', legs=None if opt['--legs'] == 'auto' else float(opt['--legs']),
+                   weapons=opt['--weapon'])
             return
     raise SystemExit(__doc__)
 
