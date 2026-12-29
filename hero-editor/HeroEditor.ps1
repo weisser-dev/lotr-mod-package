@@ -64,11 +64,38 @@ function Set-Look([string]$source, [string]$target, $look) {
   [IO.File]::WriteAllBytes($target, $b)
 }
 
+$armour = @{ warrior = @('dw_*'); mage = @('ef_*', 'hf_*'); ranger = @('em_*', 'hm_*', 'human_male_quiver_*') }   # armour folders by body type
+$figure = @{ warrior = 'dwarf'; mage = 'elf_female'; ranger = 'human_male' }
+function Race-Info($s) {   # race.json of the figure on this slot, or $null
+  $race = $null
+  if ($team[$s].mode -eq 'race') { $race = $team[$s].name }
+  if ($team[$s].mode -eq 'hero') { $race = (Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1).race }
+  if (-not $race) { return $null }
+  $f = Join-Path $here "races\$s\$race\race.json"; if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json }
+}
+function Set-Armour($s, $fixed, $step) {
+  # Fixed look ("fixed": true in race.json): every armour model of this body type is replaced by the hero's own
+  # small eye model, so equipped pieces count with their values but the figure always looks the same.
+  # The game's models are kept in armour-original\<slot> and put back when the slot is no longer fixed.
+  $root = Join-Path $Game 'res\equipment\armor'; $keep = Join-Path $here "armour-original\$s"; $flag = Join-Path $keep 'fixed.txt'
+  $models = @(foreach ($p in $armour[$s]) { Get-ChildItem (Join-Path $root $p) -Recurse -Filter *.mdl -ErrorAction SilentlyContinue })
+  if ($step -eq 'before' -and $fixed -and -not (Test-Path $flag)) {
+    foreach ($f in $models) { $t = Join-Path $keep $f.FullName.Substring($root.Length + 1); New-Item -ItemType Directory -Force (Split-Path $t) | Out-Null
+      Copy-Item -LiteralPath $f.FullName $t -Force -ErrorAction Stop }
+    Set-Content $flag 'The armour models of the game are kept here while the fixed look is on.' }
+  if ($step -eq 'before' -and -not $fixed -and (Test-Path $flag)) {
+    foreach ($f in Get-ChildItem $keep -Recurse -Filter *.mdl) { Copy-Item -LiteralPath $f.FullName (Join-Path $root $f.FullName.Substring($keep.Length + 1)) -Force -ErrorAction Stop }
+    Remove-Item $flag }
+  if ($step -eq 'after' -and $fixed) {
+    $eyes = Get-ChildItem (Join-Path $vanilla "$s\res\characters\players\$($figure[$s])\figure\eyes") -Recurse -Filter *.mdl | Select-Object -First 1
+    foreach ($f in $models) { Copy-Item -LiteralPath $eyes.FullName $f.FullName -Force -ErrorAction Stop } }
+}
 function Apply-Team {
   if (Get-Process witn -ErrorAction SilentlyContinue) { throw 'Das Spiel läuft noch.' }
   foreach ($s in $slots.Keys) {
     $src = Join-Path $vanilla $s; if (-not (Test-Path $src)) { throw "Originaldateien fehlen: $src (Setup.ps1 ausführen)" }
     $files = Get-ChildItem $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length + 1) }
+    $fixed = [bool](Race-Info $s).fixed; Set-Armour $s $fixed 'before'
     $pre = Join-Path $presets $slots[$s].preset
     foreach ($r in $files) { $from = Join-Path $src $r
       if ($team[$s].mode -eq 'preset' -and (Test-Path -LiteralPath (Join-Path $pre $r))) { $from = Join-Path $pre $r }
@@ -85,6 +112,7 @@ function Apply-Team {
       if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File -Exclude race.json, race.off) { $r = $f.FullName.Substring($body.Length + 1)
           if ($files -notcontains $r) { throw "races\$s\$($h.race): $r is not a file of this hero" }
           Copy-Item -LiteralPath $f.FullName (Join-Path $Game $r) -Force -ErrorAction Stop } } }
+    Set-Armour $s $fixed 'after'
   }
 }
 function Start-Game {   # with the command Steam passed: run it and stay until the game ends, so Steam keeps tracking it

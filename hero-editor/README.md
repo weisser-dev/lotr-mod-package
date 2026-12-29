@@ -61,5 +61,10 @@ This repository contains only our own code: no game files and no files of other 
   - Seen standing in the character screen: mage and swordsman of Carn Dûm, an orc, an Uruk, Agandaur, Arwen, Frodo (with dwarf
     proportions). Not finished: Legolas (hair and feet stay hidden), the barrow lord (game hangs).
     Not checked yet: fighting, cutscenes, other armour.
+  - `"fixed": true` in `race.json` keeps the figure's look whatever is equipped: when the team is
+    applied the editor replaces every armour model of that body type by the invisible one and keeps
+    the game's models in `armour-original\<slot>`; they are put back when the slot gets another hero.
+    Seen: the game runs with all armour of the three body types replaced, and the models come back.
+    Not seen yet: putting on another piece in the game.
   - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
   No race files and no pictures from the game are part of this repository.
