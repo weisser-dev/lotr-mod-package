@@ -9,7 +9,9 @@ back to its nearest parent that the target has.
 
     remap.py MODEL OWN_SKELETON TARGET_SKELETON OUT
 """
-import struct, sys
+import os, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # meshtool, also with python -I
 
 
 def bones(path):
@@ -25,39 +27,49 @@ def bones(path):
     return out
 
 
-def bone_map(own, target):
-    by_name = {name: i for i, (name, _) in enumerate(target)}
+def source(own, target, i, pairs=None):
+    """(own bone, target bone) whose bind poses stand for own bone i: the bone
+    itself and the one of the same name, or a pair given by hand, or else the
+    nearest ancestor that the target has. (None, 0) if nothing fits."""
+    by_name = {name: k for k, (name, _) in enumerate(target)}
+    j = i
+    while True:
+        if pairs and j in pairs:
+            return j, pairs[j]
+        if own[j][0] in by_name:
+            return j, by_name[own[j][0]]
+        if own[j][1] is None:
+            return None, 0
+        j = own[j][1]
+
+
+def bone_map(own, target, pairs=None):
+    """Target bone number for each own bone, and the own bones that the target
+    does not have by name. pairs {own number: target number} overrides."""
     result, missing = [], []
-    for i, (name, parent) in enumerate(own):
-        j = i
-        while own[j][0] not in by_name and own[j][1] is not None:
-            j = own[j][1]
-        if j != i:
+    for i in range(len(own)):
+        j, k = source(own, target, i, pairs)
+        if j != i or (pairs and i in pairs):
             missing.append(i)
-        result.append(by_name.get(own[j][0], 0))
+        result.append(k)
     return result, missing
 
 
-def palettes(data, bone_count):
-    """Bone lists of the meshes: (offset in file, count). A list is referenced by
-    u32 offset, u16 count, u16 list number; the list numbers run from 0."""
-    start, size = struct.unpack_from('<II', data, 16)
+def parse_pairs(text):
+    """'3=59,4=53' -> {3: 59, 4: 53}"""
+    return {int(a): int(b) for a, b in (part.split('=') for part in text.split(','))} if text else None
+
+
+def palettes(data, bone_count=None):
+    """Bone lists of the meshes: (offset in file, count), each list once. They
+    are read from the mesh table. (An earlier version searched main for them
+    and skipped every list with a geometry number of 64 or more.)"""
+    import meshtool
     found = {}
-    for i in range(0, size - 8, 4):
-        ptr, count, number = struct.unpack_from('<IHH', data, start + i)
-        if not (0 < ptr < size - 2 * count and ptr % 2 == 0 and 1 <= count <= bone_count and number < 64):
-            continue
-        values = struct.unpack_from('<%dH' % count, data, start + ptr)
-        if len(set(values)) == count and max(values) < bone_count and (count > 2 or number > 0):
-            found.setdefault(number, []).append((start + ptr, count))
-    for number, hits in found.items():   # a stray match is a single bone 0; the real list wins
-        if len(hits) > 1:
-            real = [h for h in hits if h[1] > 1]
-            found[number] = real if len(real) == 1 else hits
-    numbers = sorted(found)
-    if numbers != list(range(numbers[0], numbers[0] + len(numbers))) or numbers[0] > 1 or any(len(v) != 1 for v in found.values()):
-        raise SystemExit('bone lists not understood: %r' % {k: v for k, v in found.items()})
-    return [found[n][0] for n in numbers]
+    for mesh in meshtool.Model(bytes(data)).meshes:
+        if mesh['geom'] is not None:
+            found[mesh['bones_at']] = len(mesh['bones'])
+    return sorted(found.items())
 
 
 def main(model, own_skl, target_skl, out):

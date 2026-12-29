@@ -21,13 +21,14 @@ $slots = [ordered]@{
   ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
 }
 $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialHair = 'Bart'; Eyes = 'Augen' }
-$modes = 'standard', 'preset', 'hero'
+$modes = 'standard', 'preset', 'race', 'hero'   # race: a ready hero with one of the bodies in races\<slot>\
 $races = @{}   # per slot: the original race first, then every folder in races\<slot>\ (a body made of files of the game)
 foreach ($s in $slots.Keys) { $races[$s] = @($slots[$s].race) + @(Get-ChildItem (Join-Path $here "races\$s") -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) }
 
 # ---- own heroes and team: load, save
 $heroes = New-Object Collections.ArrayList
-if (Test-Path $heroFile) { foreach ($h in @(Get-Content $heroFile -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+if (Test-Path $heroFile) { $list = Get-Content $heroFile -Raw -Encoding UTF8 | ConvertFrom-Json   # PowerShell 5 hands an array over as one object: loop over the variable
+  foreach ($h in $list) {
     if (-not $h.name -or -not $slots.Contains("$($h.slot)")) { continue }
     $look = @{}; foreach ($k in $slots[$h.slot].looks.Keys) { $n = $h.look.$k; $look[$k] = if ($n -is [int] -and $n -ge 0 -and $n -lt $slots[$h.slot].looks[$k]) { $n } else { 0 } }
     [void]$heroes.Add(@{ name = "$($h.name)"; slot = "$($h.slot)"; race = $(if ($h.race -in $races[$h.slot]) { "$($h.race)" } else { $slots[$h.slot].race }); origin = $(if ($h.origin -in $slots[$h.slot].origins) { "$($h.origin)" } else { $slots[$h.slot].origins[0] }); look = $look }) } }
@@ -37,7 +38,8 @@ $team = @{}
 foreach ($s in $slots.Keys) { $team[$s] = @{ mode = 'standard'; name = '' } }
 if (Test-Path $cfgFile) {
   $j = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
-  foreach ($s in $slots.Keys) { if ($j.$s -and $j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode; $team[$s].name = $(if ($j.$s.mode -eq 'hero') { "$($j.$s.name)" } else { '' }) }
+  foreach ($s in $slots.Keys) { if ($j.$s -and $j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode; $team[$s].name = $(if ($j.$s.mode -in 'hero', 'race') { "$($j.$s.name)" } else { '' }) }
+    if ($team[$s].mode -eq 'race' -and $team[$s].name -notin @($races[$s] | Select-Object -Skip 1)) { $team[$s] = @{ mode = 'standard'; name = '' } }
     if ($team[$s].mode -eq 'hero' -and -not (Own $s | Where-Object { $_.name -eq $team[$s].name })) { $team[$s] = @{ mode = 'standard'; name = '' } } }
 }
 function Save-Team { $team | ConvertTo-Json -Depth 4 | Set-Content $cfgFile -Encoding UTF8 }
@@ -72,11 +74,15 @@ function Apply-Team {
       if ($team[$s].mode -eq 'preset' -and (Test-Path -LiteralPath (Join-Path $pre $r))) { $from = Join-Path $pre $r }
       Copy-Item -LiteralPath $from (Join-Path $Game $r) -Force -ErrorAction Stop }
     $def = "$defs\$($slots[$s].def).s2.sdf"
+    if ($team[$s].mode -eq 'race') { $look = @{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }; $h = @{ race = $team[$s].name; look = $look } }
     if ($team[$s].mode -eq 'hero') { $h = Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1
-      if (-not $h) { throw "Held nicht gefunden: $($team[$s].name)" }
-      Set-Look (Join-Path $src $def) (Join-Path $Game $def) $h.look
-      $body = Join-Path $here "races\$s\$($h.race)"
-      if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File) { $r = $f.FullName.Substring($body.Length + 1)
+      if (-not $h) { throw "Held nicht gefunden: $($team[$s].name)" } }
+    if ($team[$s].mode -in 'hero', 'race') {
+      $body = Join-Path $here "races\$s\$($h.race)"; $look = @{}; foreach ($k in $h.look.Keys) { $look[$k] = $h.look[$k] }
+      $info = Join-Path $body 'race.json'   # optional: looks this body forces, e.g. a number without a model hides the hero's own hair
+      if (Test-Path $info) { $forced = (Get-Content $info -Raw -Encoding UTF8 | ConvertFrom-Json).look; foreach ($k in @($look.Keys)) { if ($null -ne $forced.$k) { $look[$k] = [int]$forced.$k } } }
+      Set-Look (Join-Path $src $def) (Join-Path $Game $def) $look
+      if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File -Exclude race.json, race.off) { $r = $f.FullName.Substring($body.Length + 1)
           if ($files -notcontains $r) { throw "races\$s\$($h.race): $r is not a file of this hero" }
           Copy-Item -LiteralPath $f.FullName (Join-Path $Game $r) -Force -ErrorAction Stop } } }
   }
@@ -95,19 +101,25 @@ $w = New-Object Windows.Window -Property @{ WindowStyle = 'None'; WindowState = 
 $root = New-Object Windows.Controls.Grid; $w.Content = $root
 0..2 | ForEach-Object { $root.RowDefinitions.Add((New-Object Windows.Controls.RowDefinition -Property @{ Height = @('Auto', '*', 'Auto')[$_] })) }
 function Text($text, $size, $color) { New-Object Windows.Controls.TextBlock -Property @{ Text = $text; FontSize = $size; Foreground = $color; TextAlignment = 'Center'; Margin = '0,6,0,6' } }
-$imgCache = @{}
-function Picture([string[]]$names, $height) {   # the first picture that exists, else an empty frame
-  $box = New-Object Windows.Controls.Border -Property @{ Height = $height; Margin = '0,8,0,8'; Background = '#0e1115'; CornerRadius = '4' }
-  foreach ($n in $names) { $f = Join-Path $pics "$n.jpg"; if (-not (Test-Path -LiteralPath $f)) { continue }
-    if (-not $imgCache[$f]) { $bmp = New-Object Windows.Media.Imaging.BitmapImage; $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [Uri]$f; $bmp.EndInit(); $imgCache[$f] = $bmp }
-    $box.Child = New-Object Windows.Controls.Image -Property @{ Source = $imgCache[$f]; Stretch = 'Uniform' }; return $box }
+$imgCache = @{}; $anim = New-Object Collections.ArrayList   # pictures on screen that play a frame sequence
+function Bitmap($f) { if (-not $imgCache[$f]) { $bmp = New-Object Windows.Media.Imaging.BitmapImage; $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [Uri]$f; $bmp.EndInit(); $bmp.Freeze(); $imgCache[$f] = $bmp }; $imgCache[$f] }
+function Picture([string[]]$names, $height, $fill = $false) {
+  # The first that exists: a folder <name>\ with frames (played back and forth) or <name>.jpg; else an empty frame.
+  # $fill: use the full width and show the upper part of the picture.
+  $box = New-Object Windows.Controls.Border -Property @{ Height = $height; Margin = '0,8,0,8'; Background = '#0e1115'; CornerRadius = '4'; ClipToBounds = $true }
+  foreach ($n in $names) { $frames = @(Get-ChildItem (Join-Path $pics $n) -Filter *.jpg -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
+    if (-not $frames) { $f = Join-Path $pics "$n.jpg"; if (Test-Path -LiteralPath $f) { $frames = @($f) } }
+    if (-not $frames) { continue }
+    $img = New-Object Windows.Controls.Image -Property @{ Source = (Bitmap $frames[0]); Stretch = $(if ($fill) { 'UniformToFill' } else { 'Uniform' }); VerticalAlignment = $(if ($fill) { 'Top' } else { 'Center' }) }
+    if ($frames.Count -gt 1) { [void]$anim.Add(@{ image = $img; frames = $frames; at = 0; step = 1 }) }
+    $box.Child = $img; return $box }
   $box.Child = Text 'kein Vorschaubild' 18 '#3a424c'; $box.Child.VerticalAlignment = 'Center'; $box }
 $head = Text '' 44 '#d8b45a'; $head.Margin = '0,34,0,6'; $root.Children.Add($head) | Out-Null
 $body = New-Object Windows.Controls.Grid; [Windows.Controls.Grid]::SetRow($body, 1); $root.Children.Add($body) | Out-Null
 $foot = Text '' 22 '#9aa3ad'; $foot.Margin = '0,8,0,30'; [Windows.Controls.Grid]::SetRow($foot, 2); $root.Children.Add($foot) | Out-Null
 $state = @{ screen = 'start'; row = 0; slot = 0; msg = ''; new = $null; del = '' }
 $slotNames = @($slots.Keys); $menu = 'Spielen', 'Neuen Helden erstellen', 'Beenden'
-function Choices($s) { @(@{ mode = 'standard'; name = '' }, @{ mode = 'preset'; name = '' }) + @(Own $s | ForEach-Object { @{ mode = 'hero'; name = $_.name } }) }
+function Choices($s) { @(@{ mode = 'standard'; name = '' }, @{ mode = 'preset'; name = '' }) + @($races[$s] | Select-Object -Skip 1 | ForEach-Object { @{ mode = 'race'; name = $_ } }) + @(Own $s | ForEach-Object { @{ mode = 'hero'; name = $_.name } }) }
 function New-Hero($s) { $look = [ordered]@{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }
   $free = @($slots[$s].names | Where-Object { $n = $_; -not ($heroes | Where-Object { $_.name -eq $n }) }); @{ slot = $s; race = $slots[$s].race; origin = $slots[$s].origins[0]; look = $look; name = $(if ($free) { $free[0] } else { "Held $($heroes.Count + 1)" }) } }
 function CreateRows { $h = $state.new; $r = @('slot'); if ($races[$h.slot].Count -gt 1) { $r += 'race' }; $r + 'name' + 'origin' + @($slots[$h.slot].looks.Keys) + 'save' }
@@ -115,7 +127,7 @@ function Panel($column, $active) { $bd = New-Object Windows.Controls.Border -Pro
   $sp = New-Object Windows.Controls.StackPanel; $bd.Child = $sp; [Windows.Controls.Grid]::SetColumn($bd, $column); $body.Children.Add($bd) | Out-Null; $sp }
 function Line($sp, $t, $sel, $size = 26) { $sp.Children.Add((Text $(if ($sel) { "◄   $t   ►" } else { $t }) $size $(if ($sel) { '#ffffff' } else { '#9aa3ad' }))) | Out-Null }
 function Render {
-  $body.Children.Clear(); $body.ColumnDefinitions.Clear(); $h = [Math]::Max(200, $w.ActualHeight * 0.5); $hint = ''
+  $anim.Clear(); $body.Children.Clear(); $body.ColumnDefinitions.Clear(); $h = [Math]::Max(200, $w.ActualHeight * 0.5); $hint = ''
   switch ($state.screen) {
     'start' { $head.Text = 'DER KRIEG IM NORDEN'; $body.ColumnDefinitions.Add((New-Object Windows.Controls.ColumnDefinition)); $sp = Panel 0 $false; $sp.VerticalAlignment = 'Center'
       for ($i = 0; $i -lt $menu.Count; $i++) { $sp.Children.Add((Text $menu[$i] 36 $(if ($i -eq $state.row) { '#ffffff' } else { '#7d8792' }))) | Out-Null }
@@ -125,9 +137,9 @@ function Render {
         $who = switch ($team[$s].mode) { 'standard' { $d.hero } 'preset' { $d.preset } default { $team[$s].name } }
         $own = if ($team[$s].mode -eq 'hero') { Own $s | Where-Object { $_.name -eq $who } | Select-Object -First 1 }
         $sp.Children.Add((Text $d.title 24 '#9aa3ad')) | Out-Null
-        $sp.Children.Add((Picture $(if ($own) { "heroes\$who", "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) $h)) | Out-Null
+        $sp.Children.Add((Picture $(if ($team[$s].mode -eq 'race') { "races\$who" } elseif ($own) { "heroes\$who", "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) ($h * 1.16) $true)) | Out-Null
         Line $sp $who $active 38
-        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$($own.race) · $($own.origin)" } default { $d.race } }) 22 '#7d8792')) | Out-Null
+        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$($own.race) · $($own.origin)" } 'race' { 'Fremdes Volk' } default { $d.race } }) 22 '#7d8792')) | Out-Null
         $all = @(Choices $s); $at = 0; for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n].mode -eq $team[$s].mode -and $all[$n].name -eq $team[$s].name) { $at = $n } }
         $sp.Children.Add((Text "$($at + 1) / $($all.Count)" 18 '#5d6670')) | Out-Null }
       $hint = 'LB / RB  Platz      ◄ ►  Held wählen      START  Spielen      Y  eigenen Helden löschen      B  Zurück' }
@@ -189,5 +201,7 @@ $timer.Add_Tick({ for ($i = 0; $i -lt 4; $i++) { if ([HeroEditor.Pad]::XInputGet
     if ($y -gt 20000) { $now = $now -bor 1 }; if ($y -lt -20000) { $now = $now -bor 2 }; if ($x -lt -20000) { $now = $now -bor 4 }; if ($x -gt 20000) { $now = $now -bor 8 }
     $down = $now -band (-bnot $last[$i]); $last[$i] = $now
     foreach ($m in $map) { if ($down -band $m[0]) { Act $m[1]; break } } } })
-$timer.Start(); $w.Add_Loaded({ $w.Activate(); Render }); $w.ShowDialog() | Out-Null; $timer.Stop()
+$film = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(110) }
+$film.Add_Tick({ foreach ($a in $anim) { $next = $a.at + $a.step; if ($next -lt 0 -or $next -ge $a.frames.Count) { $a.step = -$a.step; $next = $a.at + $a.step }; $a.at = $next; $a.image.Source = Bitmap $a.frames[$next] } })
+$timer.Start(); $film.Start(); $w.Add_Loaded({ $w.Activate(); Render }); $w.ShowDialog() | Out-Null; $timer.Stop(); $film.Stop()
 if ($state.play) { Start-Game }

@@ -48,8 +48,18 @@ This repository contains only our own code: no game files and no files of other 
 - The hero selection screen and the intro video of the game still show the original heroes.
 - Tested on Steam build 25804416: Eradan with several faces and hair styles, Andriel with one
   own look, mixed teams, start through Steam. Not every value has been seen in the game yet.
-- Other races are an experiment. The editor offers every folder in `races\<slot>\<name>\` as a race
-  for an own hero, but enemy models do not fit the hero skeleton yet: an Uruk comes out badly
-  distorted, a warrior of Carn Dûm nearly fits. [`tools/remap.py`](../tools/remap.py) renumbers the
-  bones of a model for the hero skeleton, which fixes the arms; loose weapon parts and the hero's
-  own clothes are still drawn. No race files are part of this repository.
+- Other figures of the game on a hero slot. The editor offers every folder in
+  `races\<slot>\<name>\` as a ready hero in the team screen and as a race for an own hero. Such a
+  folder holds the figure's model at the path of the hero's body, made on your own machine from your
+  own game files with the tools in [`tools/`](../tools):
+  - [`refit.py`](../tools/refit.py) renumbers the bones for the hero skeleton and moves every vertex
+    from the figure's bind pose to the hero's; `--hide` removes an enemy's dismemberment pieces.
+  - [`slots.py`](../tools/slots.py) swaps mesh slots, because a hero's equipment hides body parts by
+    slot number.
+  - A `race.json` with look numbers that have no model hides the hero's own hair, beard and eyes; the
+    hero's own small eye model copied over the start armour models hides the start clothes.
+  - Seen standing in the character screen: mage and swordsman of Carn Dûm, Arwen, Frodo (with dwarf
+    proportions). Not finished: Legolas (hair and feet hidden), Agandaur (too tall), orc, Uruk.
+    Not checked yet: fighting, cutscenes, other armour.
+  - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
+  No race files and no pictures from the game are part of this repository.
