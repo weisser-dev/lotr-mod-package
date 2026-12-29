@@ -24,6 +24,19 @@ $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialH
 $modes = 'standard', 'preset', 'race', 'hero'   # race: a ready hero with one of the bodies in races\<slot>\
 $races = @{}   # per slot: the original race first, then every folder in races\<slot>\ (a body made of files of the game)
 foreach ($s in $slots.Keys) { $races[$s] = @($slots[$s].race) + @(Get-ChildItem (Join-Path $here "races\$s") -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) }
+# race.json of a body: "volk" (people, groups the bodies when creating a hero), "legend": true (a known figure, offered ready-made
+# in the team screen; every body is also a template for own heroes), "names" (suggested names), "stats", "look", "fixed".
+$raceInfo = @{}
+foreach ($s in $slots.Keys) { $raceInfo[$s] = @{}; foreach ($r in @($races[$s] | Select-Object -Skip 1)) { $f = Join-Path $here "races\$s\$r\race.json"
+    $raceInfo[$s][$r] = $(if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json }) } }
+function Volk-Of($s, $race) { if ($race -eq $slots[$s].race) { return $race }; $v = $raceInfo[$s][$race].volk; if ($v) { "$v" } else { 'Fremdes Volk' } }
+function Volks($s) { $l = @(); foreach ($r in $races[$s]) { $v = Volk-Of $s $r; if ($l -notcontains $v) { $l += $v } }; $l }
+function Bodies($s, $volk) { @($races[$s] | Where-Object { (Volk-Of $s $_) -eq $volk }) }
+$originsOf = @{ 'Ork' = 'Gundabad', 'Moria', 'Mordor', 'Ettenöden', 'Nebelgebirge'; 'Goblin' = 'Nebelgebirge', 'Moria', 'Gundabad'; 'Uruk' = 'Isengart', 'Mordor'; 'Hobbit' = 'Auenland', 'Bree', 'Bockland'
+  'Carn Dûm' = 'Carn Dûm', 'Angmar', 'Rhudaur'; 'Untoter' = 'Hügelgräberhöhen', 'Fornost', 'Angmar'; 'Zauberer' = 'Valinor', 'Rhosgobel', 'Isengart'
+  'Zwerg' = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Graue Berge'; 'Elb' = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten'; 'Mensch' = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal' }
+function Origins($h) { $v = Volk-Of $h.slot $h.race; if ($h.race -ne $slots[$h.slot].race -and $originsOf[$v]) { $originsOf[$v] } else { $slots[$h.slot].origins } }
+function Names($h) { @($raceInfo[$h.slot][$h.race].names | Where-Object { $_ }) + @($slots[$h.slot].names) }
 
 # ---- own heroes and team: load, save
 $heroes = New-Object Collections.ArrayList
@@ -31,14 +44,14 @@ if (Test-Path $heroFile) { $list = Get-Content $heroFile -Raw -Encoding UTF8 | C
   foreach ($h in $list) {
     if (-not $h.name -or -not $slots.Contains("$($h.slot)")) { continue }
     $look = @{}; foreach ($k in $slots[$h.slot].looks.Keys) { $n = $h.look.$k; $look[$k] = if ($n -is [int] -and $n -ge 0 -and $n -lt $slots[$h.slot].looks[$k]) { $n } else { 0 } }
-    [void]$heroes.Add(@{ name = "$($h.name)"; slot = "$($h.slot)"; race = $(if ($h.race -in $races[$h.slot]) { "$($h.race)" } else { $slots[$h.slot].race }); origin = $(if ($h.origin -in $slots[$h.slot].origins) { "$($h.origin)" } else { $slots[$h.slot].origins[0] }); look = $look }) } }
+    [void]$heroes.Add(@{ name = "$($h.name)"; slot = "$($h.slot)"; race = $(if ($h.race -in $races[$h.slot]) { "$($h.race)" } else { $slots[$h.slot].race }); origin = $(if ($h.origin) { "$($h.origin)" } else { $slots[$h.slot].origins[0] }); look = $look }) } }
 function Save-Heroes { ConvertTo-Json @($heroes) -Depth 4 | Set-Content $heroFile -Encoding UTF8 }
 function Own($s) { @($heroes | Where-Object { $_.slot -eq $s }) }
 $team = @{}
 foreach ($s in $slots.Keys) { $team[$s] = @{ mode = 'standard'; name = '' } }
 if (Test-Path $cfgFile) {
   $j = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
-  foreach ($s in $slots.Keys) { if ($j.$s -and $j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode; $team[$s].name = $(if ($j.$s.mode -in 'hero', 'race') { "$($j.$s.name)" } else { '' }) }
+  foreach ($s in $slots.Keys) { if ($j.$s -and $j.$s.mode -in $modes) { $team[$s].mode = $j.$s.mode; $team[$s].name = $(if ($j.$s.mode -in 'hero', 'race') { "$($j.$s.name)" } else { '' }); if ($j.$s.alias) { $team[$s].alias = "$($j.$s.alias)" } }
     if ($team[$s].mode -eq 'race' -and $team[$s].name -notin @($races[$s] | Select-Object -Skip 1)) { $team[$s] = @{ mode = 'standard'; name = '' } }
     if ($team[$s].mode -eq 'hero' -and -not (Own $s | Where-Object { $_.name -eq $team[$s].name })) { $team[$s] = @{ mode = 'standard'; name = '' } } }
 }
@@ -101,6 +114,57 @@ function Set-Stats($s, $file, $stats) {
     if ($null -ne $v -and [single]$v -ge 5 -and [single]$v -le 20) { [Array]::Copy([BitConverter]::GetBytes([single]$v), 0, $b, $at + 8 * $i, 4) }; $i++ }
   [IO.File]::WriteAllBytes($file, $b)
 }
+# The names the game shows (statistics page, subtitles, messages) come from its interface text table. Each row has one
+# string pointer per language; the row's strings are rewritten in place with the new name. The game's own file is kept
+# in text-original\ and every change starts from that copy.
+$texts = 'res\gamedata\platform\_bin\pc64\gui_tables.s2.sdf', 'res\gamedata\platform\files\pc\_bin\pc64\gui_tables.s2.sdf'
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Text;
+public static class WitnText {
+  static string Str(byte[] b, int o) { int e = o; while (e + 1 < b.Length && (b[e] != 0 || b[e + 1] != 0)) e += 2; return Encoding.Unicode.GetString(b, o, e - o); }
+  // returns rows changed, or -rows skipped (no room) - 1000
+  public static int Rename(byte[] b, string old, string neu) {
+    if (old == neu) return 0;
+    int main = BitConverter.ToInt32(b, 16); byte[] pat = Encoding.Unicode.GetBytes(old);
+    var starts = new HashSet<int>();
+    for (int i = main; i + pat.Length <= b.Length; i += 2) {
+      if (b[i] != pat[0]) continue; bool ok = true; for (int k = 1; k < pat.Length; k++) if (b[i + k] != pat[k]) { ok = false; break; }
+      if (!ok) continue; int st = i; while (st - 2 >= main && (b[st - 2] != 0 || b[st - 1] != 0)) st -= 2; starts.Add(st - main); }
+    var slots = new List<int>();
+    for (int i = main; i + 4 <= b.Length; i += 4) if (starts.Contains(BitConverter.ToInt32(b, i))) slots.Add(i);
+    int done = 0, skipped = 0, at = 0;
+    while (at < slots.Count) {
+      int row = slots[at]; while (at < slots.Count && slots[at] < row + 64) at++;
+      var order = new List<int>(); int lo = int.MaxValue, hi = 0;
+      for (int k = 0; k < 16; k++) { int t = BitConverter.ToInt32(b, row + 4 * k) + main; if (t <= main || t >= b.Length) { order = null; break; }
+        if (!order.Contains(t)) order.Add(t); lo = Math.Min(lo, t); int e = t; while (e + 1 < b.Length && (b[e] != 0 || b[e + 1] != 0)) e += 2; hi = Math.Max(hi, (e + 2 + 3) & ~3); }
+      if (order == null || hi - lo > 8192) { skipped++; continue; }
+      order.Sort(); var text = new Dictionary<int, string>(); foreach (int t in order) text[t] = Str(b, t).Replace(old, neu);
+      var keep = new List<int>(order); var place = new Dictionary<int, int>(); bool fits = false;
+      while (true) { int need = 0; foreach (int t in keep) need += (text[t].Length * 2 + 2 + 3) & ~3;
+        if (need <= hi - lo) { fits = true; break; }
+        int drop = -1; for (int k = keep.Count - 1; k >= 0; k--) if (!text[keep[k]].Contains(neu)) { drop = k; break; }   // other alphabets go first
+        if (drop < 0) break; keep.RemoveAt(drop); }
+      if (!fits || keep.Count == 0) { skipped++; continue; }
+      var bytes = new byte[hi - lo]; int pos = 0;
+      foreach (int t in keep) { byte[] u = Encoding.Unicode.GetBytes(text[t]); Array.Copy(u, 0, bytes, pos, u.Length); place[t] = lo + pos; pos += (u.Length + 2 + 3) & ~3; }
+      int first = place[keep[0]];
+      for (int k = 0; k < 16; k++) { int t = BitConverter.ToInt32(b, row + 4 * k) + main; int to = place.ContainsKey(t) ? place[t] : first; Array.Copy(BitConverter.GetBytes(to - main), 0, b, row + 4 * k, 4); }
+      Array.Copy(bytes, 0, b, lo, bytes.Length); done++; }
+    return skipped > 0 ? -skipped - 1000 : done; } }
+'@
+function Alias-List($s) { if ($team[$s].mode -ne 'race') { return @() }; $n = @((Race-Info $s).names | Where-Object { $_ }); if ($n.Count) { $n } else { @($team[$s].name) } }
+function Shown-Name($s) { switch ($team[$s].mode) { 'standard' { $slots[$s].hero } 'preset' { $slots[$s].preset } 'hero' { $team[$s].name }
+    default { $n = @(Alias-List $s); if ($team[$s].alias -and $team[$s].alias -in $n) { $team[$s].alias } else { $n[0] } } } }
+function Set-Names {
+  $script:nameLog = ''
+  foreach ($r in $texts) { $file = Join-Path $Game $r; if (-not (Test-Path -LiteralPath $file)) { continue }
+    $keep = Join-Path $here "text-original\$r"
+    if (-not (Test-Path -LiteralPath $keep)) { New-Item -ItemType Directory -Force (Split-Path $keep) | Out-Null; Copy-Item -LiteralPath $file $keep -ErrorAction Stop }
+    $b = [IO.File]::ReadAllBytes($keep)
+    foreach ($s in $slots.Keys) { $n = [WitnText]::Rename($b, $slots[$s].hero, (Shown-Name $s)); $script:nameLog += "$s $n; " }
+    [IO.File]::WriteAllBytes($file, $b) }
+}
 function Apply-Team {
   if (Get-Process witn -ErrorAction SilentlyContinue) { throw 'Das Spiel läuft noch.' }
   foreach ($s in $slots.Keys) {
@@ -126,6 +190,7 @@ function Apply-Team {
           Copy-Item -LiteralPath $f.FullName (Join-Path $Game $r) -Force -ErrorAction Stop } } }
     Set-Armour $s $fixed 'after'
   }
+  Set-Names
 }
 function Start-Game {   # with the command Steam passed: run it and stay until the game ends, so Steam keeps tracking it
   if ($NoStart) { return }
@@ -143,11 +208,34 @@ $root = New-Object Windows.Controls.Grid; $w.Content = $root
 function Text($text, $size, $color) { New-Object Windows.Controls.TextBlock -Property @{ Text = $text; FontSize = $size; Foreground = $color; TextAlignment = 'Center'; Margin = '0,6,0,6' } }
 $imgCache = @{}; $anim = New-Object Collections.ArrayList   # pictures on screen that play a frame sequence
 function Bitmap($f) { if (-not $imgCache[$f]) { $bmp = New-Object Windows.Media.Imaging.BitmapImage; $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [Uri]$f; $bmp.EndInit(); $bmp.Freeze(); $imgCache[$f] = $bmp }; $imgCache[$f] }
+# Live 3D figure (Viewer3D.ps1): a body in races\ is exported once from the player's own game files into models3d\<name>
+# (export3d.py, needs a Python: ..\python\ or one on the PATH) and then shown turning. Without Python or package: pictures.
+$models3d = Join-Path $here 'models3d'; $viewers = @{}; $no3d = @{}; $tried3d = @{}
+if (Test-Path (Join-Path $here 'Viewer3D.ps1')) { . (Join-Path $here 'Viewer3D.ps1') }
+$python = @(Get-ChildItem (Join-Path (Split-Path -Parent $here) 'python') -Recurse -Filter python.exe -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName) + @(Get-Command python.exe -ErrorAction SilentlyContinue | ForEach-Object Source) | Select-Object -First 1
+$sklOf = @{ warrior = 'dwarf'; mage = 'female_skeleton'; ranger = 'male_skeleton' }
+$animOf = @{ warrior = 'dwarf'; mage = 'elf_female'; ranger = 'human_male' }
+function Figure3D($name, $height) {   # the viewer element for a body in races\, a standard hero or a preset; or $null
+  if (-not (Get-Command New-Viewer3D -ErrorAction SilentlyContinue) -or $no3d[$name]) { return $null }
+  $pkg = Join-Path $models3d $name
+  if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d')) -or (-not $tried3d[$name] -and -not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3a')))) {   # no package yet, or one without the idle loop: export (once per session)
+    $tried3d[$name] = $true
+    $s = $slotNames | Where-Object { $races[$_] -contains $name -or $slots[$_].hero -eq $name -or $slots[$_].preset -eq $name } | Select-Object -First 1
+    $from = $null; $how = 'export'
+    if ($s -and $slots[$s].hero -eq $name) { $from = Join-Path $vanilla $s; $how = 'hero' }
+    elseif ($s -and $slots[$s].preset -eq $name) { $from = Join-Path $presets $name; $how = 'hero' }
+    elseif ($s) { $from = Get-ChildItem (Join-Path $here "races\$s\$name\res\characters") -Recurse -Filter tattoo_00.s2.mdl -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object FullName }
+    if ($python -and $from -and (Test-Path -LiteralPath $from)) { try { & $python -I (Join-Path $here 'export3d.py') $how $from $pkg --res (Join-Path $Game 'res') --skl (Join-Path $Game "res\characters\players\$($sklOf[$s])\skeleton\_bin\pc64\skeleton.s2.skl") --anim (Join-Path $Game "res\characters\players\$($animOf[$s])\animations\character_select\_bin\pc64\character_select.s2.anim") --arms 55 --name $name 2>&1 | Out-Null } catch { } }
+    if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d'))) { $no3d[$name] = $true; return $null } }
+  $key = "$name|$([int]$height)"
+  if (-not $viewers[$key]) { try { $viewers[$key] = New-Viewer3D -Package $pkg -Width ([int]($height * 0.8)) -Height ([int]$height) -Brightness 1.5 -SecondsPerTurn 24 } catch { $no3d[$name] = $true; return $null } }
+  $v = $viewers[$key]; if ($v.Parent) { $v.Parent.Child = $null }; $v }
 function Picture([string[]]$names, $height, $fill = $false) {
   # The first that exists: a folder <name>\ with frames (played back and forth) or <name>.jpg; else an empty frame.
   # $fill: use the full width and show the upper part of the picture.
   $box = New-Object Windows.Controls.Border -Property @{ Height = $height; Margin = '0,8,0,8'; Background = '#0e1115'; CornerRadius = '4'; ClipToBounds = $true }
-  foreach ($n in $names) { $frames = @(Get-ChildItem (Join-Path $pics $n) -Filter *.jpg -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
+  foreach ($n in $names) { $m3 = $(if ($n -like 'races\*') { $n.Substring(6) } elseif ($slots.Values | Where-Object { $_.hero -eq $n -or $_.preset -eq $n }) { $n }); if ($m3) { $v = Figure3D $m3 $height; if ($v) { $box.Child = $v; return $box } }
+    $frames = @(Get-ChildItem (Join-Path $pics $n) -Filter *.jpg -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
     if (-not $frames) { $f = Join-Path $pics "$n.jpg"; if (Test-Path -LiteralPath $f) { $frames = @($f) } }
     if (-not $frames) { continue }
     $img = New-Object Windows.Controls.Image -Property @{ Source = (Bitmap $frames[0]); Stretch = $(if ($fill) { 'UniformToFill' } else { 'Uniform' }); VerticalAlignment = $(if ($fill) { 'Top' } else { 'Center' }) }
@@ -159,10 +247,11 @@ $body = New-Object Windows.Controls.Grid; [Windows.Controls.Grid]::SetRow($body,
 $foot = Text '' 22 '#9aa3ad'; $foot.Margin = '0,8,0,30'; [Windows.Controls.Grid]::SetRow($foot, 2); $root.Children.Add($foot) | Out-Null
 $state = @{ screen = 'start'; row = 0; slot = 0; msg = ''; new = $null; del = '' }
 $slotNames = @($slots.Keys); $menu = 'Spielen', 'Neuen Helden erstellen', 'Beenden'
-function Choices($s) { @(@{ mode = 'standard'; name = '' }, @{ mode = 'preset'; name = '' }) + @($races[$s] | Select-Object -Skip 1 | ForEach-Object { @{ mode = 'race'; name = $_ } }) + @(Own $s | ForEach-Object { @{ mode = 'hero'; name = $_.name } }) }
+function Choices($s) { @(@{ mode = 'standard'; name = '' }, @{ mode = 'preset'; name = '' }) + @($races[$s] | Select-Object -Skip 1 | Where-Object { $raceInfo[$s][$_].legend } | ForEach-Object { @{ mode = 'race'; name = $_ } }) + @(Own $s | ForEach-Object { @{ mode = 'hero'; name = $_.name } }) }
 function New-Hero($s) { $look = [ordered]@{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }
   $free = @($slots[$s].names | Where-Object { $n = $_; -not ($heroes | Where-Object { $_.name -eq $n }) }); @{ slot = $s; race = $slots[$s].race; origin = $slots[$s].origins[0]; look = $look; name = $(if ($free) { $free[0] } else { "Held $($heroes.Count + 1)" }) } }
-function CreateRows { $h = $state.new; $r = @('slot'); if ($races[$h.slot].Count -gt 1) { $r += 'race' }; $r + 'name' + 'origin' + @($slots[$h.slot].looks.Keys) + 'save' }
+function CreateRows { $h = $state.new; $r = @('slot'); if (@(Volks $h.slot).Count -gt 1) { $r += 'volk' }; if (@(Bodies $h.slot (Volk-Of $h.slot $h.race)).Count -gt 1) { $r += 'race' }
+  $r + 'name' + 'origin' + $(if ($h.race -eq $slots[$h.slot].race) { @($slots[$h.slot].looks.Keys) } else { @() }) + 'save' }   # own face, hair and beard only on the slot's own body
 function Panel($column, $active) { $bd = New-Object Windows.Controls.Border -Property @{ Margin = '24,12,24,12'; Padding = '18'; BorderThickness = '2'; CornerRadius = '6'; Background = '#14181d'; BorderBrush = $(if ($active) { '#d8b45a' } else { '#2a3038' }) }
   $sp = New-Object Windows.Controls.StackPanel; $bd.Child = $sp; [Windows.Controls.Grid]::SetColumn($bd, $column); $body.Children.Add($bd) | Out-Null; $sp }
 function Line($sp, $t, $sel, $size = 26) { $sp.Children.Add((Text $(if ($sel) { "◄   $t   ►" } else { $t }) $size $(if ($sel) { '#ffffff' } else { '#9aa3ad' }))) | Out-Null }
@@ -177,19 +266,22 @@ function Render {
         $who = switch ($team[$s].mode) { 'standard' { $d.hero } 'preset' { $d.preset } default { $team[$s].name } }
         $own = if ($team[$s].mode -eq 'hero') { Own $s | Where-Object { $_.name -eq $who } | Select-Object -First 1 }
         $sp.Children.Add((Text $d.title 24 '#9aa3ad')) | Out-Null
-        $sp.Children.Add((Picture $(if ($team[$s].mode -eq 'race') { "races\$who" } elseif ($own) { "heroes\$who", "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) ($h * 1.16) $true)) | Out-Null
-        Line $sp $who $active 38
-        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$($own.race) · $($own.origin)" } 'race' { 'Fremdes Volk' } default { $d.race } }) 22 '#7d8792')) | Out-Null
+        $sp.Children.Add((Picture $(if ($team[$s].mode -eq 'race') { "races\$who" } elseif ($own) { "heroes\$who", $(if ($own.race -ne $d.race) { "races\$($own.race)" } else { "heroes\$who" }), "$s\Hair-$($own.look.Hair)", "$s\Skin-$($own.look.Skin)", $d.hero } else { $who }) ($h * 1.16) $true)) | Out-Null
+        Line $sp $(if ($team[$s].mode -eq 'race') { Shown-Name $s } else { $who }) $active 38
+        $sp.Children.Add((Text $(switch ($team[$s].mode) { 'preset' { 'Legende' } 'hero' { "$(Volk-Of $s $own.race) · $($own.origin)" } 'race' { "$(Volk-Of $s $who) · Legende" + $(if (@(Alias-List $s).Count -gt 1) { '   ▲▼ Name' }) } default { $d.race } }) 22 '#7d8792')) | Out-Null
+        $st = (Race-Info $s).stats; $was = $statAt[$s].was   # start values: the figure's own, else those of the slot's hero
+        $v = @(); $q = 0; foreach ($k in 'str', 'int', 'agi', 'vit') { $v += $(if ($st -and $null -ne $st.$k) { [int]$st.$k } else { $was[$q] }); $q++ }   # not $i: that is the column counter
+        $sp.Children.Add((Text "Stärke $($v[0])   Wille $($v[1])   Geschick $($v[2])   Ausdauer $($v[3])" 19 '#b9a36a')) | Out-Null
         $all = @(Choices $s); $at = 0; for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n].mode -eq $team[$s].mode -and $all[$n].name -eq $team[$s].name) { $at = $n } }
         $sp.Children.Add((Text "$($at + 1) / $($all.Count)" 18 '#5d6670')) | Out-Null }
       $hint = 'LB / RB  Platz      ◄ ►  Held wählen      START  Spielen      Y  eigenen Helden löschen      B  Zurück' }
     'create' { $head.Text = 'NEUEN HELDEN ERSTELLEN'; $n = $state.new; $d = $slots[$n.slot]; $rows = @(CreateRows); $k = $rows[$state.row]
       0..1 | ForEach-Object { $body.ColumnDefinitions.Add((New-Object Windows.Controls.ColumnDefinition)) }
-      $left = Panel 0 $false; $left.Children.Add((Text $(if ($n.look.Contains("$k")) { "$($labels[$k]) $($n.look[$k] + 1)" } else { "$($d.title) · $($n.race)" }) 24 '#9aa3ad')) | Out-Null
-      $left.Children.Add((Picture $(if ($n.look.Contains("$k")) { "$($n.slot)\$k-$($n.look[$k])", $d.hero } else { $d.hero }) ($h * 1.15))) | Out-Null
+      $left = Panel 0 $false; $left.Children.Add((Text $(if ($n.look.Contains("$k")) { "$($labels[$k]) $($n.look[$k] + 1)" } else { "$($d.title) · $(Volk-Of $n.slot $n.race)" }) 24 '#9aa3ad')) | Out-Null
+      $left.Children.Add((Picture $(if ($n.race -ne $d.race) { "races\$($n.race)", $d.hero } elseif ($n.look.Contains("$k")) { "$($n.slot)\$k-$($n.look[$k])", $d.hero } else { $d.hero }) ($h * 1.15))) | Out-Null
       $sp = Panel 1 $true
       for ($r = 0; $r -lt $rows.Count; $r++) { $x = $rows[$r]
-        $t = switch ($x) { 'slot' { "Klasse:   $($d.title)" } 'race' { "Rasse:   $($n.race)" } 'name' { "Name:   $($n.name)" } 'origin' { "Herkunft:   $($n.origin)" } 'save' { 'Speichern' } default { '{0}:   {1} / {2}' -f $labels[$x], ($n.look[$x] + 1), $d.looks[$x] } }
+        $t = switch ($x) { 'slot' { "Klasse:   $($d.title)" } 'volk' { "Volk:   $(Volk-Of $n.slot $n.race)" } 'race' { "Vorlage:   $($n.race)" } 'name' { "Name:   $($n.name)" } 'origin' { "Herkunft:   $($n.origin)" } 'save' { 'Speichern' } default { '{0}:   {1} / {2}' -f $labels[$x], ($n.look[$x] + 1), $d.looks[$x] } }
         if ($x -eq 'save') { $sp.Children.Add((Text $t 30 $(if ($r -eq $state.row) { '#d8b45a' } else { '#7d8792' }))) | Out-Null } else { Line $sp $t ($r -eq $state.row) } }
       $hint = '▲ ▼  Zeile      ◄ ►  ändern      A  Speichern      B  Abbrechen      (Name auch per Tastatur)' }
   }
@@ -205,8 +297,9 @@ function Act($a) {
         'back' { $w.Close() } } }
     'team' { $s = $slotNames[$state.slot]; switch ($a) {
         { $_ -in 'prev', 'next' } { $state.slot = ($state.slot + $step + 3) % 3 }
-        { $_ -in 'left', 'right', 'up', 'down' } { $all = @(Choices $s); $at = 0; for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n].mode -eq $team[$s].mode -and $all[$n].name -eq $team[$s].name) { $at = $n } }
-          if ($a -in 'up') { $step = -1 }; $team[$s] = $all[($at + $step + $all.Count) % $all.Count] }
+        { $_ -in 'up', 'down' } { $n = @(Alias-List $s); if ($n.Count -gt 1) { $team[$s].alias = $n[([array]::IndexOf($n, (Shown-Name $s)) + $(if ($a -eq 'up') { -1 } else { 1 }) + $n.Count) % $n.Count] } }
+        { $_ -in 'left', 'right' } { $all = @(Choices $s); $at = 0; for ($n = 0; $n -lt $all.Count; $n++) { if ($all[$n].mode -eq $team[$s].mode -and $all[$n].name -eq $team[$s].name) { $at = $n } }
+          $team[$s] = $all[($at + $step + $all.Count) % $all.Count] }
         'del' { if ($team[$s].mode -ne 'hero') { $state.msg = 'Nur eigene Helden lassen sich löschen.' }
           elseif ($state.del -ne $team[$s].name) { $state.del = $team[$s].name; $state.msg = "$($state.del) wirklich löschen? Noch einmal Y drücken." }
           else { $gone = $heroes | Where-Object { $_.name -eq $state.del -and $_.slot -eq $s } | Select-Object -First 1; $heroes.Remove($gone); Save-Heroes; $team[$s] = @{ mode = 'standard'; name = '' }; Save-Team; $state.msg = "$($state.del) gelöscht."; $state.del = '' } }
@@ -215,8 +308,9 @@ function Act($a) {
     'create' { $n = $state.new; $rows = @(CreateRows); $k = $rows[$state.row]; switch ($a) {
         'up' { $state.row = ($state.row + $rows.Count - 1) % $rows.Count } 'down' { $state.row = ($state.row + 1) % $rows.Count }
         { $_ -in 'left', 'right' } { switch ($k) {
-            'slot' { $state.new = New-Hero (Cycle $slotNames $n.slot $step) } 'race' { $n.race = Cycle $races[$n.slot] $n.race $step }
-            'name' { $n.name = Cycle $slots[$n.slot].names $n.name $step } 'origin' { $n.origin = Cycle $slots[$n.slot].origins $n.origin $step } 'save' { }
+            'slot' { $state.new = New-Hero (Cycle $slotNames $n.slot $step) } 'volk' { $n.race = @(Bodies $n.slot (Cycle (Volks $n.slot) (Volk-Of $n.slot $n.race) $step))[0]; $n.origin = @(Origins $n)[0]; $free = @(Names $n | Where-Object { $x = $_; -not ($heroes | Where-Object { $_.name -eq $x }) }); if ($free) { $n.name = $free[0] } }
+            'race' { $n.race = Cycle (Bodies $n.slot (Volk-Of $n.slot $n.race)) $n.race $step; $free = @(Names $n | Where-Object { $x = $_; -not ($heroes | Where-Object { $_.name -eq $x }) }); if ($free) { $n.name = $free[0] } }
+            'name' { $n.name = Cycle (Names $n) $n.name $step } 'origin' { $n.origin = Cycle (Origins $n) $n.origin $step } 'save' { }
             default { $max = $slots[$n.slot].looks[$k]; $n.look[$k] = ($n.look[$k] + $step + $max) % $max } } }
         'ok' { $n.name = $n.name.Trim()
           if (-not $n.name) { $state.msg = 'Der Held braucht einen Namen.' }

@@ -73,3 +73,24 @@ This repository contains only our own code: no game files and no files of other 
     Written and deployed, not yet seen in the game.
   - Giving the slot the figure's own skeleton instead does not work (the figure collapses).
   No race files and no pictures from the game are part of this repository.
+
+## Peoples, legends and templates
+
+Every body in `races\<slot>\<name>\` has a `race.json`:
+
+- `"volk"`: the people it belongs to (Ork, Hobbit, Elb, Carn Dûm ...). Creating a hero goes class, people, template, name, origin.
+- `"legend": true`: a known figure, offered ready-made in the team screen. Every body is also a template for own heroes.
+- `"names"`: suggested names; for a legend, up/down in the team screen picks one (Gorbag, Shagrat ...).
+- `"stats"`, `"look"`, `"fixed"` as described above.
+
+The name shown in the game (statistics page, messages) is rewritten in the game's interface text table
+(`gui_tables.s2.sdf`); the game's own file is kept in `text-original\`. Spoken lines keep the old name.
+Tested on a copy of the table; not yet seen in the game.
+
+## Live 3D figures
+
+`export3d.py` converts a body from the player's own game files into a small package in `models3d\` (mesh, colour
+textures, 40 poses of the game's character-select idle loop); `Viewer3D.ps1` shows it turning in the menu.
+It needs a Python 3 (in `..\python\` or on the PATH); without it the menu falls back to pictures in `previews\`.
+Formats and limits: [PREVIEW3D.md](PREVIEW3D.md). Seen working on the desktop for the figures, the three
+original heroes and the three Legends presets; own heroes with a chosen face still use pictures.
