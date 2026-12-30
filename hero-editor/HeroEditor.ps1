@@ -128,9 +128,23 @@ function Race-Info($s) {   # race.json of the figure on this slot, or $null
   if (-not $race) { return $null }
   $f = Join-Path $here "races\$s\$race\race.json"; if (Test-Path $f) { Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json }
 }
+function Hide-Model([byte[]]$b, $source) {   # the same model, drawing nothing: every triangle gets three equal corners
+  # Size, tables and counts stay as they are (like race\meshtool.py hide); a model with zeroed data crashes the game.
+  if ($b.Length -lt 0x200) { throw "unknown model: $source" }
+  $main = [BitConverter]::ToUInt32($b, 16)
+  if ($main + [BitConverter]::ToUInt32($b, 8) -ne $b.Length) { throw "unknown model: $source" }
+  $geoms = $main + [BitConverter]::ToUInt32($b, $main + 0x14); $lists = $main + [BitConverter]::ToUInt32($b, $main + 0x18); $n = [BitConverter]::ToUInt16($b, $main + 0x64)
+  if (-not $n) { throw "no mesh in $source" }
+  for ($g = 0; $g -lt $n; $g++) {
+    $tris = [BitConverter]::ToUInt32($b, $geoms + 24 * $g + 12); $count = [BitConverter]::ToUInt32($b, $geoms + 24 * $g + 16); $at = $main + [BitConverter]::ToUInt32($b, $lists + 8 * $g + 4)
+    if ($count -ne 3 * $tris -or $at + 2 * $count -gt $b.Length) { throw "unknown mesh $g in $source" }
+    for ($i = 1; $i -lt $count; $i++) { $b[$at + 2 * $i] = $b[$at]; $b[$at + 2 * $i + 1] = $b[$at + 1] } }
+  , $b
+}
 function Set-Armour($s, $fixed, $step) {
   # Fixed look ("fixed": true in race.json): every armour model of this body type is replaced by the hero's own
-  # small eye model, so equipped pieces count with their values but the figure always looks the same.
+  # small eye model with all triangles emptied, so equipped pieces count with their values but the figure always looks
+  # the same. Not emptied, each worn piece drew the hero's eyes at the hero's eye height (over a small figure's head).
   # The game's models are kept in armour-original\<slot> and put back when the slot is no longer fixed.
   $root = Join-Path $Game 'res\equipment\armor'; $keep = Join-Path $here "armour-original\$s"; $flag = Join-Path $keep 'fixed.txt'
   $models = @(foreach ($p in $armour[$s]) { Get-ChildItem (Join-Path $root $p) -Recurse -Filter *.mdl -ErrorAction SilentlyContinue })
@@ -143,7 +157,8 @@ function Set-Armour($s, $fixed, $step) {
     Remove-Item $flag }
   if ($step -eq 'after' -and $fixed) {
     $eyes = Get-ChildItem (Join-Path $vanilla "$s\res\characters\players\$($figure[$s])\figure\eyes") -Recurse -Filter *.mdl | Select-Object -First 1
-    foreach ($f in $models) { Copy-Item -LiteralPath $eyes.FullName $f.FullName -Force -ErrorAction Stop } }
+    [byte[]]$empty = Hide-Model ([IO.File]::ReadAllBytes($eyes.FullName)) $eyes.FullName
+    foreach ($f in $models) { [IO.File]::WriteAllBytes($f.FullName, $empty) } }
 }
 # Base stats of a new hero (Strength, Will, Dexterity, Stamina): four floats in the hero definition, 8 bytes apart.
 # Place and original values are those of Steam build 25804416; anything else is left alone.

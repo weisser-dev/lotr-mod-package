@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3 - 2026-12-30
+
+- Figures with their own body no longer show a second pair of eyeballs above the head or on the face: the model the
+  editor uses to hide the hero's armour pieces is now emptied first. Seen in the game (Bilbo, Elrond, Legolas).
+
 ## 0.2.2 - 2026-12-30
 
 - The chosen look (face, hair, beard) is now also written into the AI companion definitions; before, a figure wore the
