@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4 - 2026-12-30
+
+- `figures.md` filled from the game tests: per figure the tested weapon types, results and known issues.
+- New reliability section in the Hero Editor README.
+- Beschwoerer ships with the plain model and is listed with a known display fault.
+- New `blond.py`: recolours a DXT1 hair texture; used for Legolas, whose hair read as bald. `texalpha.py` repairs
+  missing cut-outs in replaced 4K textures (white edges on torn cloth). Tools only, no textures.
+
 ## 0.2.3 - 2026-12-30
 
 - Figures with their own body no longer show a second pair of eyeballs above the head or on the face: the model the

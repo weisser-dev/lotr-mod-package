@@ -87,7 +87,7 @@ original table is kept in `weapons-original\`. Items per class: warrior `w2_001`
 `st_003`, `cinematic_staff`; ranger `s2_002`, `bw_002`, `cinematic_sword`. Looks: `tools/startweapons.py <file> --list`.
 
 Seen in the game: the orc team starts with orc axe, orc crossbow, orc sabre and bow and the skull staff, and the menu
-preview shows the same weapons. Weapon types other than the start weapons are being tested.
+preview shows the same weapons. Other weapon types were tested per figure, see [figures.md](../figures.md).
 
 ### Lobby team picture (seen, on by default)
 
@@ -147,10 +147,17 @@ The editor copies these files and puts the originals back when the team changes 
 - `"stats": { "str": 14, "int": 8, "agi": 9, "vit": 11 }` sets the base stats of a new hero (seen).
 - `"look"` with numbers that have no model hides the hero's own hair, beard and eyes.
 
-**Seen** in the game (Fornost, no enemies: stand, walk, attacks, roll, run; each controlled once, with the start
-weapons), without a crash: twenty figures, and eight more so far only as AI companions. The list is in
-[figures.md](../figures.md). Fitted skeletons with re-encoded animations work (Azog at full size, Bilbo at hobbit
-height). Fights, cutscenes, doorways and the camera for figures of 2.7 m are not checked.
+**Seen** in the game (Fornost, no enemies): figures with fitted skeletons and re-encoded animations, with all weapon
+types of their class. Results and faults per figure are in [figures.md](../figures.md). Cutscenes and doorways for
+figures of 2.7 m are not checked.
+
+## Reliability
+
+- All 28 figures were played at least once in the game on 2026-12-30.
+- Crashes happened only with the two rejected Beschwoerer models. Twice the crash reporter said the game had stopped
+  responding while loading after a change of hero; the game went on.
+- No fight against enemies was tested.
+- The remote-controlled test starts failed at the first try several times. That was the test harness, not the mod.
 
 ## Build figures yourself
 
@@ -214,6 +221,10 @@ commands to `COMMANDS.txt`.
 10. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
     `races\<slot>\<name>\` at the game paths listed above and add a `race.json`.
 
+**Textures (optional):** Legolas's hair read as bald, so `blond.py IN.s2.tex OUT.s2.tex` recolours his hair texture
+(DXT1) and `--head` the painted scalp hair of the head texture. Put the results into the figure folder at their game
+paths.
+
 All commands are run as `python3 tools/<name>.py`. `findskl.py`, `meshtool.py`, `remap.py` and `texalpha.py` help to
 check a new figure.
 
@@ -224,15 +235,16 @@ check a new figure.
 - The team is chosen in the menu before the start; in the game you can only switch between its three heroes.
 - Azog is so tall that the aiming camera looks at his waist.
 - Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
-- Weapon types other than the start weapons are being tested.
 - Companions keep the standard start stats of their slot; the editor's stats apply to the hero you control.
-- Legolas's hair is dark and reads as bald in warm light.
 - Elrond and Arwen have ordinary wide sleeves instead of floor-length drapes; Elrond still shows smaller stiff cloth in
   block and attack.
 - Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
 - Heroes cannot be created inside the running game; the menu returns after the game ends.
 - The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.
-- Not working: Gloin (crash while loading), Halbarad (black face), the barrow lord (game hangs), a fitted Beschwoerer
-  (crash; the unfitted one loads).
-- A texture pack can break a figure's cut-outs ("4K enemies", orc shaman): `tools/texalpha.py`.
+- Beschwoerer has a known display fault: the plain model is playable and loads reliably, but head and hood sit far in
+  front of the hunched body and from behind he looks headless. Two corrected models crashed the game while loading (he
+  is the only figure with cloth simulation buffers).
+- Not working: Gloin (crash while loading), Halbarad (black face), the barrow lord (game hangs).
+- A texture pack can lose the cut-outs of a figure (white edges on torn cloth, "4K enemies"): `tools/texalpha.py`
+  repairs them.
 - Tested on Steam build 25804416 only. Online play is not tested.
