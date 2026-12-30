@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 - 2026-12-30
+
+- **Removed: Beschwoerer** (display fault; corrected models crashed the game). 27 figures and the three legends remain.
+- New optional `startItems` in `race.json`: the hobbits start with a short sword and a shield (new games only; in-game
+  check pending). Run `Setup.ps1` again after updating.
+- Camera height follows the figure: new `campivot.py`. Seen in the game on Azog and Uruk; other heights pending.
+- New `shield.py`: shield outside thick forearms. Seen on Uruk, Uruk-Bogenschuetze, Bolg, Azog; Mordor-Ork pending.
+- Arwen: legs hidden under the dress. Elrond: new `sleeve2.py`, aiming fixed. Both seen in the game.
+- Gimli: new `tuck.py` removes trousers above the coat hem (in-game check pending). `coat.py` is an unused variant.
+- Editor: `times (ms)` line in `editor.log`, retry on locked text files.
+
 ## 0.2.6 - 2026-12-30
 
 - docs: final test results of 2026-12-30 (`figures.md`, reliability and remaining faults in the Hero Editor README).

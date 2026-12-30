@@ -66,8 +66,9 @@ A Steam update or "verify files" puts the game's files back.
 
 ## What happens when you press Spielen
 
-Figure files, look and base stats are written first; then start weapons, lobby picture, intro and names. Each of the
-last four is logged and skipped if it fails; the game starts anyway. `witn.exe` is not touched.
+Figure files, look and base stats are written first; then start weapons, start items, lobby picture, intro and names.
+Each of the last five is logged and skipped if it fails; the game starts anyway. `editor.log` gets a `times (ms)` line
+with the duration of each step, and a text file held by another program is tried again. `witn.exe` is not touched.
 
 ### Names (seen)
 
@@ -84,10 +85,22 @@ callouts. The originals are kept in `text-original\`. **Spoken audio keeps the o
 
 in a figure's `race.json` gives its start items the look of another item. Damage, name and requirements stay. The
 original table is kept in `weapons-original\`. Items per class: warrior `w2_001`, `xb_001`, `cinematic_axe`; mage
-`st_003`, `cinematic_staff`; ranger `s2_002`, `bw_002`, `cinematic_sword`. Looks: `tools/startweapons.py <file> --list`.
+`st_003`, `cinematic_staff` (a warrior also `s1_002`, `w1_005`); ranger `s2_002`, `bw_002`, `cinematic_sword`. Looks: `tools/startweapons.py <file> --list`.
 
 Seen in the game: the orc team starts with orc axe, orc crossbow, orc sabre and bow and the skull staff, and the menu
 preview shows the same weapons. Other weapon types were tested per figure, see [figures.md](../figures.md).
+
+### Other start items (in-game check pending)
+
+```json
+{ "startItems": { "right": "s1_002", "left": "sh_006" } }
+```
+
+in a figure's `race.json` changes what a **new** game starts with (`right`, `left`, `ranged`, each optional); a save keeps
+its inventory. The hobbits use this for a short sword and a shield; the shield takes the place of the hero's small start
+gold. Items without a level requirement: `s1_002` sword, `w1_005` axe, `s2_001` two-handed sword, `sh_006` shield,
+`st_001` staff. The editor patches the start loot table (original in `weapons-original\`); run `Setup.ps1` again after
+updating from an older version. Seen in the menu preview only.
 
 ### Lobby team picture (seen, on by default)
 
@@ -155,8 +168,12 @@ figures of 2.7 m are not checked.
 
 State of the game tests of 2026-12-30:
 
-- **27 of the 28 figures are OK with every weapon type a level-1 hero can use.** Beschwoerer: staves fine, known display
-  fault. The three legends (Gimli, Gandalf, Aragorn) were tested, too. Details: [figures.md](../figures.md).
+- **All 27 figures are OK with every weapon type a level-1 hero can use.** The three legends (Gimli, Gandalf, Aragorn)
+  were tested, too. Details: [figures.md](../figures.md).
+- **Changed afterwards and seen in the game**: camera height (Azog, Uruk, Uruk-Bogenschuetze), shield outside thick
+  forearms (Uruk, Uruk-Bogenschuetze, Bolg, Azog), Arwen's legs, Elrond's sleeves when aiming.
+- **In-game check pending**: the hobbits' sword and shield, the camera heights of Bolg, Ork, Gundabad-Krieger and the
+  hobbits, the shield of Mordor-Ork, Gimli's trousers.
 - **Back to the standard heroes** works: original names, titles, looks and the uncut intro. After the tests all 2870
   hero files in the game were byte-identical to the originals.
 - **Menu**: create, edit, rename and delete own heroes, class lock, no figure or name twice, menu returns after the game
@@ -164,9 +181,10 @@ State of the game tests of 2026-12-30:
 - **One fight** in Fornost (Goblin, Agandaur, Uruk): no crash; weapons stayed in the hands in strikes, hits, falls and
   revivals; the new names appeared in subtitles and messages. In two block pictures the two-handed axe cannot be seen
   from behind (not explained; the block without enemies was fine).
-- **Test starts** (driven by remote control): 30 loaded, 2 crashed (both with a rejected Beschwoerer model), 6 failed in
-  the remote-control harness itself.
+- **Test starts** (driven by remote control): 30 loaded, 2 crashed (both with a rejected model of the removed
+  Beschwoerer), 6 failed in the remote-control harness itself.
 - Twice the crash reporter said the game had stopped responding while loading after a change of hero; the game went on.
+- The one slow team preparation (64 s) was a stalled disk access in the test VM (Windows Storport event), not the editor.
 - **Not tested**: finishers, fights with other figures, other armour (needs a higher level), a ranger with two one-handed
   weapons and a mage with a one-handed weapon (need skills), cutscenes after the start of Fornost.
 
@@ -204,7 +222,10 @@ commands to `COMMANDS.txt`.
 2. `refit.py MODEL FIGURE.skl FIG/skeleton.s2.skl FIG/<Name>.s2.mdl`: bind the model to that skeleton (`slots.py` moves
    meshes the equipment would hide).
    **2b** (wide-sleeved figures only, such as Elrond and Arwen): `sleeve.py fix FIG` pulls floor-length sleeve drapes
-   to the arm line, in place; `sleeve.py measure FIG` shows how much cloth hangs far below the arms.
+   to the arm line, in place; `sleeve.py measure FIG` shows how much cloth hangs far below the arms. Elrond:
+   `sleeve.py fix FIG --keep 0.10 --share 0.06 --full 2`, then `sleeve2.py IN.s2.mdl OUT.s2.mdl FIG/skeleton.s2.skl`
+   (shortens the drape beyond the wrist). `coat.py` is a variant for his coat that is not used. Arwen: her legs showed
+   through the dress and are hidden with `meshtool.py hide IN OUT 5,6,20,21`.
 3. `animscale.py HERO.skl FIG/skeleton.s2.skl HERO_ANIMS FIG/animations`: re-encode the clips.
 
 4. **Motion transplant (experimental)**, only for hobbits on the warrior slot and for male mages:
@@ -223,14 +244,25 @@ commands to `COMMANDS.txt`.
 6. `hand.py fix FIG FIG-hand SLOT` (**seen**): the game draws weapons and shield through the bind pose of the
    **original** hero's attach bones, so on a re-proportioned figure they float up to 1 m from the hands. This gives the
    attach bones the hero's bind in `skeleton.s2.skl`. Always run it after a fit; model and animations are only linked.
-7. `grip.py fix FIG-hand SLOT` (**seen**): slides a two-handed axe or staff along its shaft where the hands sit
+7. **Camera height** (**seen** on Azog at 1.95 m and Uruk at 1.80 m): aim and walk camera follow the hero's original
+   height. `campivot.py FIG-hand/skeleton.s2.skl FIG-hand/skeleton.s2.skl SLOT -z HEIGHT` (or `-k SHARE` of the way to
+   the figure's height) moves the camera pivot; `hand.py` leaves this bone alone. Walking and aiming share one height:
+   a free aim centre wins over seeing the feet. Heights used: Azog 1.95, Bolg 1.90, Uruk and Uruk-Bogenschuetze 1.80,
+   Ork and Gundabad-Krieger 1.73, hobbits 1.13 (Bolg, Ork, Gundabad-Krieger, hobbits: in-game check pending).
+8. `grip.py fix FIG-hand SLOT` (**seen**): slides a two-handed axe or staff along its shaft where the hands sit
    past its end.
-8. `ik.py fix FIG-hand SLOT` (**seen**): the off-hand arm reaches the weapon in held poses.
-   With steps 6 to 8 the figures were seen in the game with their weapons in the hands and no twisted arm.
-9. Measure: `hand.py predict FIG-hand SLOT` (the weapon and shield bones must show 0 cm), `grip.py measure FIG-hand
+9. `ik.py fix FIG-hand SLOT` (**seen**): the off-hand arm reaches the weapon in held poses.
+   With steps 6, 8 and 9 the figures were seen in the game with their weapons in the hands and no twisted arm.
+10. `shield.py fix FIG-hand SLOT 0.015` (thick forearms only; `shield.py measure FIG-hand SLOT` shows the gap): moves
+    the shield out of the forearm. **Seen** on Uruk, Uruk-Bogenschuetze, Bolg and Azog; Mordor-Ork: in-game check pending.
+11. Measure: `hand.py predict FIG-hand SLOT` (the weapon and shield bones must show 0 cm), `grip.py measure FIG-hand
    SLOT`, `ik.py measure FIG-hand SLOT`.
-10. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
+12. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
     `races\<slot>\<name>\` at the game paths listed above and add a `race.json`.
+
+**Gimli (Legends preset, in-game check pending):** his trousers come through the coat skirt. `tuck.py IN.s2.mdl
+OUT.s2.mdl DWARF.skl --from 0.36 --full 0.44 --factor 0.6 --cut 0.43` removes the triangles above the coat hem from your
+own preset model.
 
 **Textures (optional):** Legolas's hair read as bald, so `blond.py IN.s2.tex OUT.s2.tex` recolours his hair texture
 (DXT1) and `--head` the painted scalp hair of the head texture. Put the results into the figure folder at their game
@@ -243,17 +275,13 @@ check a new figure.
 
 Remaining faults, the most visible first:
 
-- Beschwoerer has a known display fault: the plain model is playable and loads reliably, but head and hood sit far in
-  front of the hunched body and from behind he looks headless. Two corrected models crashed the game while loading (he
-  is the only figure with cloth simulation buffers).
-- Azog is so tall that the aiming camera looks at his waist; in the 2h axe block his right hand is about 10 cm off the
-  shaft end.
-- Uruk and Bolg: the shield sinks into the forearm.
-- One team preparation took 64 seconds before the game started (seen once, cause unknown).
-- Cosmetic: Arwen's leg shows through the dress; Elrond's sleeves form stiff sheets in block and aim; dark patch at
-  Gimli's thigh; dark opening at the Goblin's shoulder; dark patch at the shoulder of Ork-Schamane and Mordor-Ork;
-  Reiter-Hauptmann's collar opens when leaning forward; Radagast's robe hides his feet; hobbits carry two-handed weapons
-  low in one hand when relaxed; tiny gaps in the Zwergen-Hauptmann's skirt.
+- Azog's and Bolg's heads are outside the picture in the in-game character menu.
+- Elrond's wide coat sides lift in light and heavy attacks.
+- Azog's right hand is about 10 cm off the shaft end in the 2h axe block.
+- Cosmetic: a black shadow under the orc shoulder plate (painted in the game's own texture); a dark opening at the
+  Goblin's shoulder and a gap at the Reiter-Hauptmann's collar (not reproducible outside the game); Arwen looks slightly
+  floating when running, seen from behind; Radagast's robe hides his feet; hobbits carry two-handed weapons low in one
+  hand when relaxed; tiny gaps in the Zwergen-Hauptmann's skirt.
 - The Azog and Bolg templates offer only one name suggestion.
 
 Other limits:
@@ -268,6 +296,7 @@ Other limits:
 - Heroes cannot be created inside the running game; the menu returns after the game ends.
 - The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.
 - Not working: Gloin (crash while loading), Halbarad (black face), the barrow lord (game hangs).
+- Removed: Beschwoerer (head and hood far in front of the body; corrected models crashed the game while loading).
 - A texture pack can lose the cut-outs of a figure (white edges on torn cloth, "4K enemies"): `tools/texalpha.py`
   repairs them.
 - Tested on Steam build 25804416 only. Online play is not tested.

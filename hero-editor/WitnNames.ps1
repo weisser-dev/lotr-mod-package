@@ -59,17 +59,21 @@ public static class WitnNames {
   static bool Untouched(byte[] data, int[] want) { var s = new Sdf(data).Cells(); var n = new int[3];
     foreach (int slot in s.Slots) { var seen = new HashSet<int>(); foreach (Match m in Word.Matches(s.Wide(slot))) if (seen.Add(Array.IndexOf(Old, m.Groups[1].Value))) n[Array.IndexOf(Old, m.Groups[1].Value)]++; }
     for (int i = 0; i < 3; i++) if (n[i] < want[i] * 0.8) return false; return true; }
-  static void Save(string p, byte[] d) { Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllBytes(p + ".new", d); if (File.Exists(p)) File.Delete(p); File.Move(p + ".new", p); }
-  public static string Run(string game, string orig, string[] files, string[] names, string[] titles, List<string> errors) { for (int i = 0; i < 3; i++) { if (names[i] == "") names[i] = null; if (titles[i] == "") titles[i] = null; } int written = 0, same = 0, cells = 0;
+  static void Save(string p, byte[] d) { Directory.CreateDirectory(Path.GetDirectoryName(p));
+    for (int n = 1; ; n++) { try { File.WriteAllBytes(p + ".new", d); if (File.Exists(p)) File.Delete(p); File.Move(p + ".new", p); return; }
+      catch (Exception e) { if (n >= 5 || !(e is IOException || e is UnauthorizedAccessException)) throw; System.Threading.Thread.Sleep(100 * n); } } }   // held for a moment by a virus scan
+  public static string Run(string game, string orig, string[] files, string[] names, string[] titles, List<string> errors) { for (int i = 0; i < 3; i++) { if (names[i] == "") names[i] = null; if (titles[i] == "") titles[i] = null; } int written = 0, same = 0, cells = 0; long read = 0, save = 0, worst = 0; string slow = ""; var all = System.Diagnostics.Stopwatch.StartNew();
     foreach (string line in files) { var f = line.Split('|'); string path = f[0], live = Path.Combine(game, path.Replace('/', '\\')), keep = Path.Combine(orig, path.Replace('/', '\\')); var want = new[] { int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]) };
-      try { var before = File.ReadAllBytes(live); var data = Strip(before);
+      long from = all.ElapsedMilliseconds;
+      try { var before = File.ReadAllBytes(live); read += all.ElapsedMilliseconds - from; var data = Strip(before);
         if (Untouched(data, want)) { if (!File.Exists(keep)) Save(keep, data); }
         else { data = File.Exists(keep) ? Strip(File.ReadAllBytes(keep)) : null; if (data == null || !Untouched(data, want)) throw new Exception("was renamed by another tool and ORIG has no untouched copy"); }
         data = Build(data, path, names, titles, ref cells); new Sdf(data).Cells();
         bool eq = data.Length == before.Length; for (int i = 0; eq && i < data.Length; i++) eq = data[i] == before[i];
-        if (eq) same++; else { Save(live, data); written++; } }
-      catch (Exception e) { errors.Add(path + " - " + e.Message); } }
-    return written + " files written, " + same + " unchanged, " + errors.Count + " skipped, " + cells + " text cells renamed"; } }
+        if (eq) same++; else { long s0 = all.ElapsedMilliseconds; Save(live, data); save += all.ElapsedMilliseconds - s0; written++; } }
+      catch (Exception e) { errors.Add(path + " - " + e.Message); }
+      if (all.ElapsedMilliseconds - from > worst) { worst = all.ElapsedMilliseconds - from; slow = Path.GetFileName(path); } }
+    return written + " files written, " + same + " unchanged, " + errors.Count + " skipped, " + cells + " text cells renamed (" + all.ElapsedMilliseconds + " ms: read " + read + ", write " + save + "; slowest " + slow + " " + worst + ")"; } }
 '@
 $WitnNameFiles = @(
   "res/cinematics/directors/athe/s02_sila/_bin/pc64/athe_s02_sila.s2.sdf|0|0|14",

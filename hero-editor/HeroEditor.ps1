@@ -242,6 +242,10 @@ function Set-Weapons {   # every slot changes only its own items
   $looks = @{}
   foreach ($s in $slots.Keys) { $w = (Race-Info $s).weapons; if ($w) { foreach ($item in $WitnSlotItems[$s]) { if ($w.$item) { $looks[$item] = "$($w.$item)" } } } }
   Set-StartWeapons -Game $Game -Orig (Join-Path $here 'weapons-original') -Looks $looks }
+function Set-Items {   # other start items of a figure (new game only), race.json "startItems"
+  $items = @{}
+  foreach ($s in $slots.Keys) { $i = (Race-Info $s).startItems; if ($i) { $items[$s] = $i } }
+  $r = Set-StartItems -Game $Game -Orig (Join-Path $here 'weapons-original') -Items $items; if ($r) { Write-Log $r } }
 function Set-Lobby {
   $standard = -not @($slots.Keys | Where-Object { $team[$_].mode -ne 'standard' }).Count
   $bitmap = $null
@@ -255,6 +259,7 @@ function Set-TeamNames {   # standard heroes keep their names and titles in ever
   Write-Log "names: $r"; foreach ($e in $WitnNameErrors) { Write-Log "names: skipped $e" } }
 function Apply-Team {
   if (Get-Process witn -ErrorAction SilentlyContinue) { throw 'Das Spiel läuft noch.' }
+  $whole = [Diagnostics.Stopwatch]::StartNew()
   foreach ($s in $slots.Keys) {
     $src = Join-Path $vanilla $s; if (-not (Test-Path $src)) { throw "Originaldateien fehlen: $src (Setup.ps1 ausführen)" }
     $hasAlly = $false; try { $hasAlly = Keep-Ally $s } catch { Write-Log "companion ${s}: $($_.Exception.Message)" }
@@ -285,9 +290,13 @@ function Apply-Team {
   }
   # extras: a failure is logged and the game starts anyway. Names last: they go into the hero definitions as Set-Look and
   # Set-Stats left them (both use fixed places, which the added text block would move).
-  foreach ($step in @{ what = 'start weapons'; run = { $r = Set-Weapons; Write-Log $r } }, @{ what = 'lobby picture'; run = { Set-Lobby } },
+  $before = $whole.ElapsedMilliseconds; $took = @()
+  foreach ($step in @{ what = 'start weapons'; run = { $r = Set-Weapons; Write-Log $r } }, @{ what = 'start items'; run = { Set-Items } }, @{ what = 'lobby picture'; run = { Set-Lobby } },
       @{ what = 'intro'; run = { Set-Intro ($settings.skipIntro -and (@($slots.Keys | Where-Object { $team[$_].mode -ne 'standard' }).Count -gt 0)) } }, @{ what = 'names'; run = { Set-TeamNames } }) {
-    try { & $step.run } catch { Write-Log "$($step.what): $($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')" } }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try { & $step.run } catch { Write-Log "$($step.what): $($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')" }
+    $took += "$($step.what) $($clock.ElapsedMilliseconds)" }
+  Write-Log "times (ms): files $before, $($took -join ', ')"
 }
 function Start-Game {   # with the command Steam passed: run it and hand back the process, Wait-Game then stays with it
   if ($NoStart) { return }
@@ -333,8 +342,8 @@ function Figure3D($name, $height, $slot = $null) {   # the viewer element for a 
   $id = $(if ($in.Count -gt 1) { "$name@$s" } else { $name })   # a body offered on two slots has two sizes, so two packages
   if ($no3d[$id]) { return $null }
   $pkg = Join-Path $models3d $id
-  $weapons = $(if ($s -and $slots[$s].hero -ne $name -and $slots[$s].preset -ne $name) { $raceInfo[$s][$name].weapons })
-  $hands = @($s); if ($weapons -and (Get-Command Preview-Weapons -ErrorAction SilentlyContinue)) { $hands = @(Preview-Weapons $s $weapons) }
+  $own = $(if ($s -and $slots[$s].hero -ne $name -and $slots[$s].preset -ne $name) { $raceInfo[$s][$name] }); $weapons = $own.weapons; $items = $own.startItems
+  $hands = @($s); if (($weapons -or $items) -and (Get-Command Preview-Weapons -ErrorAction SilentlyContinue)) { $hands = @(Preview-Weapons $s $weapons $items) }
   $stamp = Join-Path $pkg 'weapons.txt'; $had = "$s"; if (Test-Path -LiteralPath $stamp) { $had = "$(Get-Content -LiteralPath $stamp -Raw)".Trim() }
   if (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3d')) -or (-not $tried3d[$id] -and (-not (Test-Path -LiteralPath (Join-Path $pkg 'figure.w3a')) -or $had -ne ($hands -join ';')))) {   # no package yet, one without the idle loop or with other weapons: export (once per session)
     $tried3d[$id] = $true

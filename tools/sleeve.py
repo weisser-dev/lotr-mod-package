@@ -16,6 +16,7 @@ from anim5 import *
 from upright import chain
 import export3d
 os.nice(19)
+FULL = 1.0
 ARM = ('clavicle', 'upperarm', 'forearm', 'foretwist', 'foretwist1', 'uppertwist', 'hand')
 def setup(folder):
     path = glob.glob(folder + '/*.s2.mdl')[0]; f = folder + '/skeleton.s2.skl'
@@ -67,11 +68,13 @@ def fix(folder, keep=0.12, share=0.15):
     for o, p, w, sd, r, c in V:
         if r <= keep: continue
         f = (keep + (r - keep) * share) / r; q = tuple(c[k] + (p[k] - c[k]) * f for k in range(3))
-        new = tuple(p[k] + (q[k] - p[k]) * w for k in range(3)); struct.pack_into('<3f', d, o, *new); n += 1
+        w2 = min(1.0, w * FULL)                # FULL > 1: half-weighted coat vertices follow fully
+        new = tuple(p[k] + (q[k] - p[k]) * w2 for k in range(3)); struct.pack_into('<3f', d, o, *new); n += 1
     if os.path.islink(path): os.remove(path)
     open(path, 'wb').write(d); return n
 if __name__ == '__main__':
     a = sys.argv[1:]; opt = {'--keep': 0.12, '--share': 0.15}
+    if '--full' in a: i = a.index('--full'); FULL = float(a[i + 1]); del a[i:i + 2]      # --full 2: weight x 2
     for k in list(opt):
         if k in a: i = a.index(k); opt[k] = float(a[i + 1]); del a[i:i + 2]
     if a[0] == 'measure':

@@ -19,7 +19,6 @@ FIG = {
  'Uruk': ('orcs', IN + 'defender.s2.mdl', URUK, '--hide 0-13', [G, W, M]),
  'Uruk-Bogenschuetze': ('orcs', IN + 'uruk_archer_01.s2.mdl', URUK, '--hide 0-27', [G, W]),
  'Untoter-Krieger': ('undead', IN + 'undead_swordsman_01.s2.mdl', K + 'enemies/undead/skeleton/skeleton.s2.skl', '--hide 0-20', [G, W]),
- 'Beschwoerer': ('undead', n2('enemies/undead_resurrector'), K + 'enemies/undead_resurrector/undead_resurrector.s2.skl', '', [M, G]),
  'Agandaur': ('carndum', R + 'models/agandaur.s2.mdl', K + 'npc/agandaur/agandaur.s2.skl', '--hide 5,7,8', [M, G]),
  'Hexenmeister': ('carndum', IN + 'carn_dum_mage.s2.mdl', CARN, '--hide 0-17', [M, G]),
  'Dunkler-Mensch': ('carndum', IN + 'carn_dum_swordsman.s2.mdl', CARN, '--hide 0-41', [G, W, M]),

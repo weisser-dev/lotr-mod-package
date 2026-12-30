@@ -2,8 +2,11 @@
 # An item gets the look of another item: column "graphic" in named_weapon_data.s2.stf, the cell (place and length of the
 # text) is copied, the file keeps its size. Damage, name and requirements stay. race.json of a figure:
 #   "weapons": { "w2_001": "axe2_orc_barbed", "xb_001": "xbow_orc_spiked" }
+# Other start items (Set-StartItems): the block start_loot in loottable.s2.sdf, one node per hero with the items of a NEW game:
+#   "startItems": { "right": "s1_002", "left": "sh_006", "ranged": "xb_001" }     (each entry optional)
+# Items without a level requirement: s1_002 sword, w1_005 axe, s2_001 2h sword, sh_006 shield, st_001 staff.
 # Dot-source it from HeroEditor.ps1 (needs Write-Log and Write-Whole).
-$WitnSlotItems = @{ warrior = 'w2_001', 'xb_001', 'cinematic_axe'; mage = 'st_003', 'cinematic_staff'; ranger = 's2_002', 'bw_002', 'cinematic_sword' }
+$WitnSlotItems = @{ warrior = 'w2_001', 'xb_001', 'cinematic_axe', 's1_002', 'w1_005'; mage = 'st_003', 'cinematic_staff'; ranger = 's2_002', 'bw_002', 'cinematic_sword' }
 # look -> model folder below res\equipment\weapons (from gamedata\items\loottable.s2.sdf, build 25804416), for the 3D preview
 $WitnLookModels = @{}
 foreach ($pair in (-split @'
@@ -74,14 +77,19 @@ axe2_elf_swift2=2hw_axe_06-swift_elf_2 axe2_orc_wicked1=2hw_axe_12-wicked_orc_1 
 axe2_orc_barbed=2hw_axe_07-barbed_orc_2
 '@)) { $k, $v = $pair.Split('='); $WitnLookModels[$k] = $v }
 
-function Preview-Weapons($slot, $weapons) {   # --weapon values of export3d.py for a figure on this slot; just the class = its usual start weapons
-  if (-not $weapons) { return $slot }
+$WitnItemModels = @{ s1_002 = '1hw_sword_07-needle_gen_1'; w1_005 = '1hw_axe_12-wicked_orc_2'; sh_006 = 'shield_shield_24-rohan_gen_1' }   # start items with their own look
+function Preview-Weapons($slot, $weapons, $items = $null) {   # --weapon values of export3d.py for a figure on this slot; just the class = its usual start weapons
+  if (-not $weapons -and -not $items) { return $slot }
   $hands = @()   # per hand: item, bone, model when the item keeps its look
   switch ($slot) {
     'warrior' { $hands = , @('w2_001', 'r', '2hw_axe_02-long_dwf_2') }
     'mage' { $hands = , @('st_003', 'r', 'staff_staff_01-med_gen_1') }
     'ranger' { $hands = @('s2_002', 'r', '2hs_sword_02-bas_gen_1'), @('bw_002', 'l', 'bows/bow_bow_02-ranger_gen_1') } }
-  $known = 0; $list = @(foreach ($h in $hands) { $model = $h[2]; $look = "$($weapons.($h[0]))"
+  $known = 0
+  if ($slot -eq 'warrior' -and $items) {
+    if ($items.right -and $WitnItemModels["$($items.right)"]) { $hands = , @("$($items.right)", 'r', $WitnItemModels["$($items.right)"]); $known++ }
+    if ($items.left -and $WitnItemModels["$($items.left)"]) { $hands += , @("$($items.left)", 'shield', $WitnItemModels["$($items.left)"]); $known++ } }
+  $list = @(foreach ($h in $hands) { $model = $h[2]; $look = "$($weapons.($h[0]))"
       if ($look -and $WitnLookModels[$look]) { $model = $WitnLookModels[$look]; $known++ }
       "equipment/weapons/$model@$($h[1])" })
   if ($known) { $list } else { $slot }
@@ -108,22 +116,95 @@ function Set-StfLooks([byte[]]$d, [hashtable]$looks) {   # changes $d in place, 
     [Array]::Copy($have[$look], 0, $d, $rows[$item], 16); "$item=$look" }
 }
 
-function Set-StartWeapons {   # -Looks @{ item = look }; empty = the original table. -Orig: folder for the kept original.
-  param([string]$Game, [string]$Orig, [hashtable]$Looks = @{})
-  $rel = 'res\gamedata\items\_bin\pc64\named_weapon_data.s2.stf'
-  $live = Join-Path $Game $rel; $keep = Join-Path $Orig $rel; $mine = "$keep.written"   # hashes of everything we wrote
-  if (-not (Test-Path -LiteralPath $live)) { return 'start weapons: no weapon table in the game' }
+# Changes one game file from its kept original. -Orig: folder for the original; -Change: block that gets the bytes of the original,
+# returns @{ data = bytes; done = what was done }, or $null for "the original, please".
+function Set-FromOriginal {
+  param([string]$Game, [string]$Orig, [string]$Rel, [string]$What, [scriptblock]$Change)
+  $live = Join-Path $Game $Rel; $keep = Join-Path $Orig $Rel; $mine = "$keep.written"   # hashes of everything we wrote
+  if (-not (Test-Path -LiteralPath $live)) { return "${What}: no $(Split-Path -Leaf $Rel) in the game" }
   $data = [IO.File]::ReadAllBytes($live); $now = Get-WitnHash $data
   $ours = @(if (Test-Path -LiteralPath $mine) { Get-Content -LiteralPath $mine })
   # a file that is neither the kept one nor one of ours came from a mod or a game update: it is the new original
   if ($ours -notcontains $now) {
-    if (-not (Test-Path -LiteralPath $keep) -or (Get-WitnHash ([IO.File]::ReadAllBytes($keep))) -ne $now) { Write-Whole $keep $data; Write-Log "start weapons: original of the weapon table kept" } }
-  if (-not (Test-Path -LiteralPath $keep)) { throw "start weapons: the weapon table is changed and its original is missing ($keep)" }
-  $data = [IO.File]::ReadAllBytes($keep); $done = @()
-  if ($Looks.Count) { $done = @(Set-StfLooks $data $Looks) }
-  $new = Get-WitnHash $data
-  if ($new -eq $now) { return "start weapons: unchanged $($done -join ' ')" }
-  if ($done.Count) { Add-Content -LiteralPath $mine -Value $new }   # before the move, so a broken run is still recognised
-  Write-Whole $live $data
-  "start weapons: $(if ($done.Count) { $done -join ' ' } else { 'original' })"
+    if (-not (Test-Path -LiteralPath $keep) -or (Get-WitnHash ([IO.File]::ReadAllBytes($keep))) -ne $now) { Write-Whole $keep $data; Write-Log "${What}: original of $(Split-Path -Leaf $Rel) kept" } }
+  if (-not (Test-Path -LiteralPath $keep)) { throw "${What}: $(Split-Path -Leaf $Rel) is changed and its original is missing ($keep)" }
+  $data = [IO.File]::ReadAllBytes($keep); $done = @(); $problem = $null
+  try { $r = & $Change $data; if ($r) { $data = $r.data; $done = @($r.done) } }
+  catch { $problem = $_.Exception.Message; $data = [IO.File]::ReadAllBytes($keep); $done = @() }   # then the original, never the items of an earlier team
+  $new = Get-WitnHash $data; $text = "unchanged $($done -join ' ')"
+  if ($new -ne $now) {
+    if ($done.Count) { Add-Content -LiteralPath $mine -Value $new }   # before the move, so a broken run is still recognised
+    Write-Whole $live $data; $text = $(if ($done.Count) { $done -join ' ' } else { 'original' }) }
+  if ($problem) { $text = "$problem -> $text" }
+  "${What}: $text"
+}
+
+function Set-StartWeapons {   # -Looks @{ item = look }; empty = the original table
+  param([string]$Game, [string]$Orig, [hashtable]$Looks = @{})
+  Set-FromOriginal $Game $Orig 'res\gamedata\items\_bin\pc64\named_weapon_data.s2.stf' 'start weapons' {
+    param($d) if ($Looks.Count) { $did = @(Set-StfLooks $d $Looks); @{ data = $d; done = $did } } }
+}
+
+# start_loot: per hero one child per item, the item is the child's name ("iw=w2_001"), below it autoequip and quantity. The file keeps
+# its size: a child gets another name of the value table. A name the file does not have is written over one of the same length that only
+# the replaced child or one of the demo cheat loadouts (lvlcheat_*_demo) uses. The left hand takes the place of the start gold.
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Text;
+public static class WitnLoot {
+  static readonly string[] Heroes = { "warrior_dwarf", "archer_human_male", "mage_elf_female" };
+  class T { public byte[] D; public long Main, At; public uint Count; public Dictionary<int, List<long>> Users = new Dictionary<int, List<long>>(); public Dictionary<int, int> Values = new Dictionary<int, int>(); public Dictionary<uint, int> Texts = new Dictionary<uint, int>(); public Dictionary<string, int> Names = new Dictionary<string, int>(); public Dictionary<long, string> Parent = new Dictionary<long, string>(); public long Start = -1;
+    public uint U(long o) { return BitConverter.ToUInt32(D, checked((int)o)); }
+    public void P(long o, uint v) { BitConverter.GetBytes(v).CopyTo(D, checked((int)o)); }
+    public uint Slot(int i) { if (i < 0 || i >= Count) throw new Exception("loot table: value outside the table"); return U(At + 4L * i); }
+    public string Text(int i) { int p = checked((int)(Main + 8 + Slot(i))), e = p; while (D[e] != 0) e++; return Encoding.UTF8.GetString(D, p, e - p); }
+    public string Name(long o) { return (U(o + 4) & 0x1000) != 0 ? Text((int)U(o)) : ""; }
+    public List<long> Kids(long o) { var r = new List<long>(); if ((U(o + 4) & 1) != 0) { uint x = U(o + 8), n = U(o + 12); for (long i = 0; i < n; i++) r.Add(o + x + 16 * i); } return r; }
+    public T(byte[] d) { D = d; if (d.Length < 160 || d[0] != 'p' || d[1] != 'c') throw new Exception("loot table: not an .s2.sdf file");
+      Main = U(16); if (Main + U(8) != d.Length) throw new Exception("loot table: unknown layout"); At = Main + U(Main + 8); Count = U(Main + 12);
+      if (At + 4L * Count > d.Length) throw new Exception("loot table: value table outside the file");
+      var todo = new Stack<long>(); todo.Push(Main + 0x14);
+      while (todo.Count > 0) { long o = todo.Pop(); uint kind = U(o + 4);
+        if ((kind & 0x1000) != 0) { int k = (int)U(o); List<long> u; if (!Users.TryGetValue(k, out u)) { Users[k] = u = new List<long>(); int c; Texts.TryGetValue(Slot(k), out c); Texts[Slot(k)] = c + 1; string s = Text(k); if (!Names.ContainsKey(s)) Names[s] = k; } u.Add(o); }
+        if ((kind & 1) == 0) { int v = (int)U(o + 8), c; Values.TryGetValue(v, out c); Values[v] = c + 1; }
+        var kids = Kids(o); string me = Name(o); foreach (long x in kids) { Parent[x] = me; todo.Push(x); }
+        if (kids.Count == 3) { bool all = true; for (int i = 0; i < 3; i++) all &= Name(kids[i]) == Heroes[i]; if (all) Start = o; } }
+      if (Start < 0) throw new Exception("loot table: no start_loot"); }
+    public static uint Crc(string s) { uint c = 0xffffffff; foreach (char ch in s) { c ^= ch; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xedb88320 : c >> 1; } return ~c; }
+    public void Float(long o, string key, float v) { foreach (long x in Kids(o)) if ((U(x + 4) & 0x1000) != 0 ? Name(x) == key : U(x) == Crc(key)) { int i = (int)U(x + 8);
+        if (Slot(i) == BitConverter.ToUInt32(BitConverter.GetBytes(v), 0)) return; if (Values[i] != 1) throw new Exception("loot table: " + key + " is shared"); P(At + 4L * i, BitConverter.ToUInt32(BitConverter.GetBytes(v), 0)); return; }
+      throw new Exception("loot table: no " + key); }
+  }
+  static string Prefix(string id) { if (id.Length != 6 || id[2] != '_') throw new Exception("unknown item id " + id); return (id.StartsWith("sh") ? "ia=" : "iw=") + id; }
+  // hero 0 warrior, 1 ranger, 2 mage; items right, left, ranged ("" = leave)
+  public static byte[] Patch(byte[] original, int[] hero, string[] right, string[] left, string[] ranged) {
+    var t = new T((byte[])original.Clone()); var plan = new List<KeyValuePair<long, string>>(); var given = new List<long>();
+    for (int h = 0; h < hero.Length; h++) { long melee = -1, shot = -1, gold = -1;
+      foreach (long o in t.Kids(t.Kids(t.Start)[hero[h]])) { string n = t.Name(o); if (n.StartsWith("iw=xb_") || n.StartsWith("iw=bw_")) shot = o; else if (n.StartsWith("iw=") && melee < 0) melee = o; else if (n.StartsWith("gold=")) gold = o; }
+      if (right[h] != "") { if (melee < 0) throw new Exception("no start weapon in the table"); if (right[h].StartsWith("sh") || right[h].StartsWith("xb") || right[h].StartsWith("bw")) throw new Exception("right: not a melee weapon: " + right[h]); plan.Add(new KeyValuePair<long, string>(melee, Prefix(right[h]))); }
+      if (ranged[h] != "") { if (shot < 0 || t.Name(shot).Substring(3, 3) != ranged[h].Substring(0, 3)) throw new Exception("ranged: other type than the ammunition: " + ranged[h]); plan.Add(new KeyValuePair<long, string>(shot, Prefix(ranged[h]))); }
+      if (left[h] != "") { if (gold < 0) throw new Exception("no room for the left hand"); plan.Add(new KeyValuePair<long, string>(gold, Prefix(left[h]))); given.Add(gold); } }
+    var done = new HashSet<long>(); var want = new HashSet<string>(); foreach (var p in plan) { done.Add(p.Key); want.Add(p.Value); }
+    var free = new List<int>(); var demo = new List<int>();
+    foreach (var u in t.Users) { string s = t.Text(u.Key); if (s.Length != 9 || !(s.StartsWith("iw=") || s.StartsWith("ia=")) || want.Contains(s) || t.Texts[t.Slot(u.Key)] != 1) continue;
+      if (u.Value.TrueForAll(o => done.Contains(o))) free.Add(u.Key); else if (u.Value.TrueForAll(o => t.Parent[o].StartsWith("lvlcheat_") && t.Parent[o].EndsWith("_demo"))) demo.Add(u.Key); }
+    free.Sort(); demo.Sort(); demo.Sort((a, b) => { int c = (t.Text(a).StartsWith("ia=") ? 0 : 1) - (t.Text(b).StartsWith("ia=") ? 0 : 1); return c != 0 ? c : a - b; }); free.AddRange(demo);
+    foreach (var p in plan) { int k; if (!t.Names.TryGetValue(p.Value, out k)) {
+        if (free.Count == 0) throw new Exception("no room for " + p.Value); k = free[0]; free.RemoveAt(0); Encoding.ASCII.GetBytes(p.Value).CopyTo(t.D, checked((int)(t.Main + 8 + t.Slot(k)))); t.Names[p.Value] = k; }
+      t.P(p.Key, (uint)k); }
+    foreach (long o in given) { t.Float(o, "autoequip", 1f); t.Float(o, "quantity", 1f); }
+    new T(t.D); return t.D; }
+  public static string Show(byte[] d, int hero) { var t = new T(d); var r = new List<string>(); foreach (long o in t.Kids(t.Kids(t.Start)[hero])) r.Add(t.Name(o)); return string.Join(" ", r.ToArray()); }
+}
+'@
+
+function Set-StartItems {   # -Items @{ warrior = @{ right; left; ranged }; ... }; empty = the original table. Counts for new games only.
+  param([string]$Game, [string]$Orig, [hashtable]$Items = @{})
+  $rel = 'res\gamedata\items\_bin\pc64\loottable.s2.sdf'; $order = 'warrior', 'ranger', 'mage'
+  if (-not $Items.Count -and -not (Test-Path -LiteralPath (Join-Path $Orig "$rel.written"))) { return $null }   # never touched
+  Set-FromOriginal $Game $Orig $rel 'start items' {
+    param($d) if (-not $Items.Count) { return }
+    $n = @(0..2 | Where-Object { $Items[$order[$_]] }); $hand = @{}
+    foreach ($k in 'right', 'left', 'ranged') { $hand[$k] = [string[]]@(foreach ($i in $n) { "$($Items[$order[$i]].$k)" }) }
+    $new = [WitnLoot]::Patch($d, [int[]]$n, $hand.right, $hand.left, $hand.ranged)
+    @{ data = $new; done = @(foreach ($i in $n) { "$($order[$i]): $([WitnLoot]::Show($new, $i))" }) } }
 }
