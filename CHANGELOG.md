@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2 - 2026-12-30
+
+- Two players on one screen tested with the new figures (Imyala's Widescreen Mod, virtual controllers): new section in
+  the Hero Editor README.
+- `campivot.py`: camera shift and height only while aiming (`aim2`), for tall figures that cover the crosshair in split
+  screen. Seen on Azog, Bolg, Uruk, Mordor-Ork and Ork-Schamane.
+
 ## 0.3.1 - 2026-12-30
 
 - In-game character menu: the heads of tall figures are in the picture. New `headpoint.py` moves the head point of the

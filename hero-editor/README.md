@@ -166,6 +166,39 @@ The editor copies these files and puts the originals back when the team changes 
 types of their class. Results and faults per figure are in [figures.md](../figures.md). Cutscenes and doorways for
 figures of 2.7 m are not checked.
 
+## Two players on one screen
+
+Tested with the new figures and Imyala's
+[War in the North - Widescreen Mod](https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen) 1.9.5
+(another author's mod, not part of this repository), set up with `--no-pad-pin`, and two virtual controllers.
+
+**Joining:** in the lobby press START on the second controller, move left or right to a free hero, confirm with A on
+both controllers, then START on the first controller and A. Player 1 has the left half, player 2 the right one, each
+with its own HUD.
+
+**What worked** (four runs):
+
+- Standard heroes (Andriel, Eradan): each controller moves only its own hero; aiming, attacking and blocking work, and
+  one player can be in the menu while the other plays.
+- Bolg, Bilbo and Agandaur: Bilbo with sword and shield, framed head to feet; Bolg is cut at the lower legs.
+- Azog, Elrond and Mordor-Ork.
+- A fight in Fornost with Bolg, Bilbo and Agandaur: no crash, weapons stay in the hands, both players and the companion
+  can be revived, the marker sits above a downed Bolg, and with all three down both restart at the checkpoint.
+
+**Good to know:**
+
+- Tall figures can cover the crosshair when aiming; see step 14 under
+  [Build figures yourself](#build-figures-yourself).
+- Changing the hero in the game does nothing with two players, and the pause menu has no entry for it (not tried with
+  standard heroes).
+- The character menu shows slots and items, but no figure (standard heroes too).
+- Either player pauses both; the menu is always in the left half.
+- The name above both heroes is the account name.
+- A tall figure can fill the other player's half when that player stands close behind it.
+
+**Not tested:** two real controllers, Uruk-Bogenschuetze as a player, Agandaur and Gundabad-Krieger aiming in split
+screen, skills (level 1 heroes have none), chapters after Fornost, long sessions.
+
 ## Reliability
 
 State of the game tests of 2026-12-30:
@@ -190,7 +223,7 @@ State of the game tests of 2026-12-30:
 - Now and then the game shows its own "stopped responding" window although it has not hung; close it and play on.
 - The one slow team preparation (64 s) was a stalled disk access in the test VM (Windows Storport event), not the editor.
 - **Not tested**: finishers, fights with other figures, other armour (needs a higher level), a ranger with two one-handed
-  weapons and a mage with a one-handed weapon (need skills), cutscenes after the start of Fornost, two players on one screen with the new figures, ceiling clearance of a raised
+  weapons and a mage with a one-handed weapon (need skills), cutscenes after the start of Fornost, ceiling clearance of a raised
   camera in low doorways, longer play sessions.
 
 ## Build figures yourself
@@ -279,6 +312,28 @@ own preset model.
 **Textures (optional):** Legolas's hair read as bald, so `blond.py IN.s2.tex OUT.s2.tex` recolours his hair texture
 (DXT1) and `--head` the painted scalp hair of the head texture. Put the results into the figure folder at their game
 paths.
+14. **Aim camera for the half screen** (two players only; **seen** on Azog, Bolg, Uruk, Mordor-Ork, Ork-Schamane): in
+    split screen tall figures covered the crosshair. `campivot.aim2` writes a camera track into the aim clips, so only
+    aiming changes; walking stays as after step 7. `x` moves sideways (minus: the figure moves left in the picture),
+    `z` adds height, both in metres. Write to a new file, then replace the figure folder's animation with it:
+
+    ```
+    python3 -c "import sys; sys.path.insert(0, 'tools'); from campivot import aim2; aim2('IN.s2.anim', 'OUT.s2.anim', -0.30)"
+    ```
+
+    | Figure | Animation sets | x | z |
+    |---|---|---|---|
+    | Bolg | bow | -0.30 | 0 |
+    | Uruk, Uruk-Bogenschuetze, Mordor-Ork | bow | -0.20 | 0 |
+    | Azog (aims at 2.25 m, walks at 1.95) | bow | -0.35 | 0.30 |
+    | Ork-Schamane | 2hw, dw | -0.34 | 0.30 |
+
+    Azog's standing aim and strafe clips (dwarf rig) have no camera track, so the camera jumped on the first shot. Give
+    them one by reusing the track of a skirt bone that has no vertices on the figure:
+    `swap={c: 'bone_skirt_8_2' for c in ('ranged_idle', 'ranged_strafe_forward', 'ranged_strafe_left', 'ranged_strafe_right')}`.
+    Lessons: a height in the skeleton's inverse bind matrix (step 7) always applies, a changed rest position does not; a
+    clip without a camera track keeps the last value; looking up pitches the camera around the pivot behind the raised
+    arm, hence Azog's extra height.
 
 All commands are run as `python3 tools/<name>.py`. `findskl.py`, `meshtool.py`, `remap.py` and `texalpha.py` help to
 check a new figure.
@@ -303,7 +358,8 @@ Other limits:
 
 - The lobby picture is a still picture; the figures in it do not move. With it turned off, the lobby video shows the
   original heroes.
-- The team is chosen in the menu before the start; in the game you can only switch between its three heroes.
+- The team is chosen in the menu before the start; in the game you can only switch between its three heroes (alone; not with two
+  players).
 - Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
 - Companions keep the standard start stats of their slot; the editor's stats apply to the hero you control.
 - Elrond and Arwen have ordinary wide sleeves instead of floor-length drapes.

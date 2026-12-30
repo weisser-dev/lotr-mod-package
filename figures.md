@@ -14,6 +14,10 @@ both need skills and were not tested.
 
 The hobbits now start with a short sword and a shield (`startItems`, new games only; the start gold and potions stay).
 
+With two players on one screen some tall figures cover the crosshair when aiming; the rows below name the
+[aim camera fix](hero-editor/README.md#build-figures-yourself) (step 14) and what was seen
+([Two players on one screen](hero-editor/README.md#two-players-on-one-screen)).
+
 ## Warrior (Krieger)
 
 | Figure | Kind | Names | Controlled | Weapon types tested and result | Known issues |
@@ -27,7 +31,7 @@ The hobbits now start with a short sword and a shield (`startItems`, new games o
 | Hobbit | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; starts with short sword + shield (seen) |
 | Ork | figure | Gothmog, Shagrat, Golfimbul | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK |  |
 | Goblin | figure | Grishnakh, Snaga | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | dark opening at the left shoulder in the 2h ready pose (not reproducible outside the game) |
-| Azog | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield: OK; crossbow: usable | right hand about 10 cm off the shaft end in the 2h axe block |
+| Azog | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield: OK; crossbow: usable | right hand about 10 cm off the shaft end in the 2h axe block; split screen: aim camera fix needed (35 cm sideways, 30 cm up), seen |
 | Gundabad-Krieger | figure | Yazneg, Fimbul, Narzug | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK |  |
 | Reiter-Hauptmann | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | collar gap when leaning forward (not reproducible outside the game) |
 
@@ -38,12 +42,12 @@ The hobbits now start with a short sword and a shield (`startItems`, new games o
 | Andriel | standard hero |  | yes | staff: OK |  |
 | Gandalf | legend |  | yes | two staves: OK |  |
 | Radagast | figure |  | yes | two staves: OK | robe hides the feet and is stiff in attacks |
-| Elrond | figure |  | yes | two staves: OK | wide coat sides lift in light and heavy attacks |
+| Elrond | figure |  | yes | two staves: OK | wide coat sides lift in light and heavy attacks; small bright spot on the back below the right shoulder |
 | Arwen | figure |  | yes | two staves: OK | no feet below the hem when running, seen from behind (legs are hidden under the dress); short cloth pouch behind the forearm |
 | Silanna | figure |  | yes | two staves: OK |  |
 | Agandaur | figure |  | yes | two staves: OK |  |
 | Hexenmeister | figure |  | yes | two staves: OK | robe flares wide when running |
-| Ork-Schamane | figure | Ufthak, Muzgash | yes | two staves: OK | black shadow under the shoulder plate (painted in the game's own texture) |
+| Ork-Schamane | figure | Ufthak, Muzgash | yes | two staves: OK | black shadow under the shoulder plate (painted in the game's own texture); split screen: aim camera 34 cm sideways, 30 cm up, seen |
 
 ## Ranger (Waldläufer)
 
@@ -54,10 +58,10 @@ The hobbits now start with a short sword and a shield (`startItems`, new games o
 | Legolas | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | hair recoloured blond (`tools/blond.py`) |
 | Elladan | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
 | Elrohir | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
-| Uruk | figure | Ugluk, Mauhur, Lugdush | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
-| Uruk-Bogenschuetze | figure | Lurtz | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
-| Bolg | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | head above the picture edge when aiming |
-| Mordor-Ork | figure | Gorbag, Radbug, Lagduf | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | black shadow under the shoulder plate (painted in the game's own texture) |
+| Uruk | figure | Ugluk, Mauhur, Lugdush | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | split screen: aim camera 20 cm sideways, seen |
+| Uruk-Bogenschuetze | figure | Lurtz | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | aim camera 20 cm sideways like Uruk, not tried as a split-screen player |
+| Bolg | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | head above the picture edge when aiming; split screen: aim camera fix needed (30 cm sideways), seen |
+| Mordor-Ork | figure | Gorbag, Radbug, Lagduf | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | black shadow under the shoulder plate (painted in the game's own texture); split screen: aim camera 20 cm sideways, seen |
 | Dunkler Mensch | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
 | Schwarzer Reiter | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | horned helmet and fur cape, not a hooded rider |
 | Untoter Krieger | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |

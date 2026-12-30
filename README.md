@@ -41,7 +41,8 @@ legends such as Gandalf, Aragorn and Gimli, other figures of the game or heroes 
 shows a picture of the team and the intro can be skipped (all seen in the game). Figures can have their own size with
 fitted skeletons and re-encoded animations. On re-proportioned
 figures the weapons sit in the hands again (`hand.py`, seen). All 27 figures were OK in the game with every weapon
-type a level-1 hero can use; motion transplant is experimental; the [Hero Editor README](hero-editor/README.md) has the details, the known limits and explains how to build
+type a level-1 hero can use; motion transplant is experimental. The figures were also played
+[with two players on one screen](hero-editor/README.md#two-players-on-one-screen); the [Hero Editor README](hero-editor/README.md) has the details, the known limits and explains how to build
 figures from your own game files. Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ![the own team in the game's lobby](hero-editor/lobby.jpg)
