@@ -32,9 +32,9 @@ Three terms:
 
 One class per figure, and no name twice in a team: see [figures.md](../figures.md).
 
-**Seen**: main menu, own-hero list and team screen on the desktop; an earlier version with team and creation screen with
-two controllers, keyboard and the start through Steam; the menu coming back after the game ended (seen once).
-**Experimental**: editing and deleting own heroes.
+**Seen** with the controller: creating, editing, renaming and deleting own heroes, the class of a saved hero staying
+fixed, no figure in two classes and no name twice in a team, and the menu returning after the game and starting it again
+(four starts in a row). Keyboard and the start through Steam were seen with an earlier version of the menu.
 
 | Screen | Controller | Keyboard |
 |---|---|---|
@@ -153,11 +153,22 @@ figures of 2.7 m are not checked.
 
 ## Reliability
 
-- All 28 figures were played at least once in the game on 2026-12-30.
-- Crashes happened only with the two rejected Beschwoerer models. Twice the crash reporter said the game had stopped
-  responding while loading after a change of hero; the game went on.
-- No fight against enemies was tested.
-- The remote-controlled test starts failed at the first try several times. That was the test harness, not the mod.
+State of the game tests of 2026-12-30:
+
+- **27 of the 28 figures are OK with every weapon type a level-1 hero can use.** Beschwoerer: staves fine, known display
+  fault. The three legends (Gimli, Gandalf, Aragorn) were tested, too. Details: [figures.md](../figures.md).
+- **Back to the standard heroes** works: original names, titles, looks and the uncut intro. After the tests all 2870
+  hero files in the game were byte-identical to the originals.
+- **Menu**: create, edit, rename and delete own heroes, class lock, no figure or name twice, menu returns after the game
+  and starts it again (four starts in a row).
+- **One fight** in Fornost (Goblin, Agandaur, Uruk): no crash; weapons stayed in the hands in strikes, hits, falls and
+  revivals; the new names appeared in subtitles and messages. In two block pictures the two-handed axe cannot be seen
+  from behind (not explained; the block without enemies was fine).
+- **Test starts** (driven by remote control): 30 loaded, 2 crashed (both with a rejected Beschwoerer model), 6 failed in
+  the remote-control harness itself.
+- Twice the crash reporter said the game had stopped responding while loading after a change of hero; the game went on.
+- **Not tested**: finishers, fights with other figures, other armour (needs a higher level), a ranger with two one-handed
+  weapons and a mage with a one-handed weapon (need skills), cutscenes after the start of Fornost.
 
 ## Build figures yourself
 
@@ -212,10 +223,10 @@ commands to `COMMANDS.txt`.
 6. `hand.py fix FIG FIG-hand SLOT` (**seen**): the game draws weapons and shield through the bind pose of the
    **original** hero's attach bones, so on a re-proportioned figure they float up to 1 m from the hands. This gives the
    attach bones the hero's bind in `skeleton.s2.skl`. Always run it after a fit; model and animations are only linked.
-7. `grip.py fix FIG-hand SLOT` (**checked on part of the figures**): slides a two-handed axe or staff along its shaft where the hands sit
+7. `grip.py fix FIG-hand SLOT` (**seen**): slides a two-handed axe or staff along its shaft where the hands sit
    past its end.
-8. `ik.py fix FIG-hand SLOT` (**checked on part of the figures**): the off-hand arm reaches the weapon in held poses.
-   Steps 7 and 8 were seen in the game on Reiter-Hauptmann, Bilbo and Frodo (both hands on the shaft, no twisted arm).
+8. `ik.py fix FIG-hand SLOT` (**seen**): the off-hand arm reaches the weapon in held poses.
+   With steps 6 to 8 the figures were seen in the game with their weapons in the hands and no twisted arm.
 9. Measure: `hand.py predict FIG-hand SLOT` (the weapon and shield bones must show 0 cm), `grip.py measure FIG-hand
    SLOT`, `ik.py measure FIG-hand SLOT`.
 10. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
@@ -230,20 +241,32 @@ check a new figure.
 
 ## Known limits
 
-- The lobby picture is a still picture; the figures in it do not move. With it turned off, the lobby video shows the
-  original heroes.
-- The team is chosen in the menu before the start; in the game you can only switch between its three heroes.
-- Azog is so tall that the aiming camera looks at his waist.
-- Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
-- Companions keep the standard start stats of their slot; the editor's stats apply to the hero you control.
-- Elrond and Arwen have ordinary wide sleeves instead of floor-length drapes; Elrond still shows smaller stiff cloth in
-  block and attack.
-- Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
-- Heroes cannot be created inside the running game; the menu returns after the game ends.
-- The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.
+Remaining faults, the most visible first:
+
 - Beschwoerer has a known display fault: the plain model is playable and loads reliably, but head and hood sit far in
   front of the hunched body and from behind he looks headless. Two corrected models crashed the game while loading (he
   is the only figure with cloth simulation buffers).
+- Azog is so tall that the aiming camera looks at his waist; in the 2h axe block his right hand is about 10 cm off the
+  shaft end.
+- Uruk and Bolg: the shield sinks into the forearm.
+- One team preparation took 64 seconds before the game started (seen once, cause unknown).
+- Cosmetic: Arwen's leg shows through the dress; Elrond's sleeves form stiff sheets in block and aim; dark patch at
+  Gimli's thigh; dark opening at the Goblin's shoulder; dark patch at the shoulder of Ork-Schamane and Mordor-Ork;
+  Reiter-Hauptmann's collar opens when leaning forward; Radagast's robe hides his feet; hobbits carry two-handed weapons
+  low in one hand when relaxed; tiny gaps in the Zwergen-Hauptmann's skirt.
+- The Azog and Bolg templates offer only one name suggestion.
+
+Other limits:
+
+- The lobby picture is a still picture; the figures in it do not move. With it turned off, the lobby video shows the
+  original heroes.
+- The team is chosen in the menu before the start; in the game you can only switch between its three heroes.
+- Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
+- Companions keep the standard start stats of their slot; the editor's stats apply to the hero you control.
+- Elrond and Arwen have ordinary wide sleeves instead of floor-length drapes.
+- Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
+- Heroes cannot be created inside the running game; the menu returns after the game ends.
+- The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.
 - Not working: Gloin (crash while loading), Halbarad (black face), the barrow lord (game hangs).
 - A texture pack can lose the cut-outs of a figure (white edges on torn cloth, "4K enemies"): `tools/texalpha.py`
   repairs them.

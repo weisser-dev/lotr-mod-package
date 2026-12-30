@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6 - 2026-12-30
+
+- docs: final test results of 2026-12-30 (`figures.md`, reliability and remaining faults in the Hero Editor README).
+- Seen in the game since the last entry: own heroes can be edited and deleted; `grip.py` and `ik.py` with the final
+  build.
+
 ## 0.2.5 - 2026-12-30
 
 - Legends show their own title in the lobby (Gimli, Gandalf, Aragorn) instead of the standard hero's. Seen in the game.
