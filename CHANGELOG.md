@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 - 2026-12-30
+
+### Weapons in the hands on re-proportioned figures
+- New `hand.py`: the game draws weapons and shield with the original hero's bind pose of the attach bones, so they
+  floated up to 1 m from the hands of fitted figures. Seen in the game with all weapon types on Ork, Azog, Uruk,
+  Ork-Schamane and Agandaur.
+- New `grip.py` (two-handed axe and staff slide along the shaft) and `ik.py` (off hand reaches the weapon), both
+  *experimental*.
+- Recipe for building figures updated (`hero-editor/README.md`).
+
+### Removed
+- `axe.py`, `shoulder.py`, `sword.py`: the "back carry" rested on a misreading; the original game carries the relaxed
+  two-hander in the hand at the hip.
+
 ## 0.2.0 - 2026-12-30
 
 Parts marked *experimental* have not been confirmed in the game yet.

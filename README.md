@@ -39,8 +39,9 @@ and [FX](https://www.nexusmods.com/lotrwarinthenorthle/mods/21) parts of the 4K 
 legends such as Gandalf, Aragorn and Gimli, other figures of the game or heroes you build yourself, each in one class
 ([figures.md](figures.md)). The chosen names appear in the game's texts, figures start with their own weapons, the lobby
 shows a picture of the team and the intro can be skipped (all seen in the game). Figures can have their own size with
-fitted skeletons and re-encoded animations. Motion transplant, the back carry of long weapons and editing own heroes are
-experimental; the [Hero Editor README](hero-editor/README.md) has the details, the known limits and explains how to build
+fitted skeletons and re-encoded animations. On re-proportioned
+figures the weapons sit in the hands again (`hand.py`, seen). Motion transplant, the weapon grip and off-hand fixes and
+editing own heroes are experimental; the [Hero Editor README](hero-editor/README.md) has the details, the known limits and explains how to build
 figures from your own game files. Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ![the own team in the game's lobby](hero-editor/lobby.jpg)

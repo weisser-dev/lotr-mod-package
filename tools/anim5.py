@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """anim5.py: read AND write the tracks of a .s2.anim in place (formats: ../hero-editor/PREVIEW3D.md, animscale.py).
-Usage: module for transplant.py, upright.py, axe.py and shoulder.py; not run by itself.
+Usage: module for transplant.py, upright.py, hand.py, grip.py and ik.py; not run by itself.
 Track = dict(off, kind, hash, times [0..1], pos [(x,y,z)] or None, rot [(x,y,z,w)] or None, at_rng, at_pos, at_rot)."""
 import math, os, struct, sys
 R = os.path.join(os.environ.get('WITN_WORK', os.getcwd()), '')   # work folder, see figures.py
@@ -133,3 +133,6 @@ def fk(sk, tracks, t, root=False):
     return out
 def files(root):
     return {os.path.relpath(p, root): p for p in animscale.files(root)}
+def mat(q):
+    x, y, z, w = q
+    return ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)), (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)), (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)))

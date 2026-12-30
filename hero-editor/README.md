@@ -45,7 +45,8 @@ two controllers, keyboard and the start through Steam; the menu coming back afte
 | Create / edit | up/down row, left/right change, A or START save, B cancel | arrows, Enter, Esc; letters and Backspace on the name row |
 | Error shown | B | Esc |
 
-Heroes are created before the game starts, not inside the running game. The menu is back the next time you start the
+Inside the game, RT + d-pad right cycles the hero you control. Heroes are chosen and created before the game starts,
+not inside the running game. The menu is back the next time you start the
 game, after the previous session has ended.
 
 ## Setup
@@ -157,40 +158,66 @@ folder and point `WITN_WORK` at it (default: the current folder):
 ```
 <WITN_WORK>/
   skl/            skeletons, paths as below res/characters (without _bin/pc64), e.g.
-                  skl/players/dwarf/skeleton/skeleton.s2.skl
+                  skl/players/<dwarf|female_skeleton|male_skeleton>/skeleton/skeleton.s2.skl
   work2/src/      figure models, paths as in the game below res/characters
   models/         frodo, arwen, agandaur models
   work3/in/       ashen.s2.mdl (Azog)
   work3/anim/     the hero animation folders: dwarf/, elf_female/, human_male/
   work4/in/       the other figure models named in figures.py
   work4/res/      textures for the previews
-<WITN_WORK>/../preview3d/work/res, work-weapons/res    hero textures and weapon models
+  t/vanilla/<warrior|mage|ranger>/   the slot's original hero: skeleton.s2.skl and
+                                     animations/<set>/_bin/pc64/<set>.s2.anim (used by grip.py and ik.py)
+<WITN_WORK>/../preview3d/work/res    hero textures
 ```
 
 [`figures.py`](../tools/figures.py) lists each figure with its files, hidden meshes and possible classes.
+In the commands below `SLOT` is `warrior`, `mage` or `ranger`, `HERO` the slot's original skeleton
+(`dwarf`, `female_skeleton`, `male_skeleton`) and `FIG` the folder of the built figure.
 
-1. **Build**: `python3 tools/build.py Bilbo --slot ranger --kind fit --anims` writes model, fitted skeleton and
-   animations to `work4/out/Bilbo-ranger-fit/`, a preview to `work4/pkg/`, and the single commands to `COMMANDS.txt`.
-   Behind it: `mdlscale.py` (shrink first, `--pre 0.8`), `sklscale.py --fit` (bone lengths of the figure), `refit.py`
-   (bind the model to that skeleton), `slots.py` (mesh slots the equipment would hide), `animscale.py` (re-encode the
-   clips). `findskl.py`, `meshtool.py`, `remap.py` and `texalpha.py` help to check a new figure.
-2. **Motion transplant (experimental)**: `transplant.py OLD.skl NEW.skl HUMAN.skl HERO_ANIMS HUMAN_ANIMS OUT` puts
-   human motion on the warrior slot (hobbits stand upright instead of in the dwarf's crouch; `--upright rest`), and with
-   `--slot mage --upright rest --thigh 0` male motion on the mage slot (male mages). Checked in pictures only.
-3. **Two-handers on tall figures (experimental)**: `axe.py fix FIGURE OUT` turns the weapon in the hand in combat
-   stances, then `shoulder.py fix OUT` hangs the relaxed weapon across the back; `sword.py OUT OUT-sword` moves the
-   longer swords down on that place (not yet seen). Both work on a warrior figure folder
-   (model, skeleton, animations); install all of its changed files together, after `cp -rL` (unchanged files are links).
-   The relaxed two-hander hangs on the right shoulder pad bone of the dwarf rig (not on the back attach bones). With the
-   fix installed, hobbits seen from a distance carry the axe on the back, no longer across the face; a close-up check is
-   still open.
-4. Copy the result into `races\<slot>\<name>\` at the game paths listed above and add a `race.json`.
+**Steps 1 to 3** (fit the figure): `python3 tools/build.py Azog --slot warrior --kind fit --anims` writes model, fitted
+skeleton and animations to `work4/out/Azog-warrior-fit/` (this is `FIG`), a preview to `work4/pkg/`, and the single
+commands to `COMMANDS.txt`.
+
+1. `sklscale.py HERO.skl FIG/skeleton.s2.skl --fit FIGURE.skl`: bone lengths of the figure (`--scale` with
+   `mdlscale.py` first, `--pre` in `build.py`, to shrink a figure).
+2. `refit.py MODEL FIGURE.skl FIG/skeleton.s2.skl FIG/<Name>.s2.mdl`: bind the model to that skeleton (`slots.py` moves
+   meshes the equipment would hide).
+3. `animscale.py HERO.skl FIG/skeleton.s2.skl HERO_ANIMS FIG/animations`: re-encode the clips.
+
+4. **Motion transplant (experimental)**, only for hobbits on the warrior slot and for male mages:
+
+   ```
+   # hobbit: human motion on the warrior slot
+   transplant.py DWARF.skl FIG/skeleton.s2.skl HUMAN_MALE.skl ANIMS/dwarf ANIMS/human_male OUT/animations \
+       --upright rest --axe-shift 0.40
+   # male mage: male motion on the mage slot
+   transplant.py FEMALE.skl FIG/skeleton.s2.skl HUMAN_MALE.skl ANIMS/elf_female ANIMS/human_male OUT/animations \
+       --slot mage --upright rest --thigh 0 --no-human character_select_idle_1,character_select_flare_1
+   ```
+
+   Copy model and `skeleton.s2.skl` of `FIG` into `OUT`; `OUT` is `FIG` from here on.
+5. `sklscale.py --check HERO.skl FIG/skeleton.s2.skl`: the skeleton still matches the hero's bone set.
+6. `hand.py fix FIG FIG-hand SLOT` (**seen**): the game draws weapons and shield through the bind pose of the
+   **original** hero's attach bones, so on a re-proportioned figure they float up to 1 m from the hands. This gives the
+   attach bones the hero's bind in `skeleton.s2.skl`. Always run it after a fit; model and animations are only linked.
+7. `grip.py fix FIG-hand SLOT` (**experimental**): slides a two-handed axe or staff along its shaft where the hands sit
+   past its end.
+8. `ik.py fix FIG-hand SLOT` (**experimental**): the off-hand arm reaches the weapon in held poses.
+9. Measure: `hand.py predict FIG-hand SLOT` (the weapon and shield bones must show 0 cm), `grip.py measure FIG-hand
+   SLOT`, `ik.py measure FIG-hand SLOT`.
+10. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
+    `races\<slot>\<name>\` at the game paths listed above and add a `race.json`.
+
+All commands are run as `python3 tools/<name>.py`. `findskl.py`, `meshtool.py`, `remap.py` and `texalpha.py` help to
+check a new figure.
 
 ## Known limits
 
 - The lobby picture is a still picture; the figures in it do not move. With it turned off, the lobby video shows the
   original heroes.
-- No "change character" entry was found in the level's pause menu; the team is chosen in the menu before the start.
+- The team is chosen in the menu before the start; in the game you can only switch between its three heroes.
+- Azog is so tall that the aiming camera looks at his waist.
+- Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
 - Weapon types other than the start weapons are being tested.
 - Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
 - Heroes cannot be created inside the running game; the menu returns after the game ends.
