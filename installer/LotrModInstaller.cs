@@ -21,11 +21,11 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("LOTR Mod Package")]
 [assembly: System.Reflection.AssemblyProduct("LOTR Mod Package")]
-[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.1.0")]
 
 static class Info
 {
-    public const string Version = "0.3.0";
+    public const string Version = "0.3.1";
     public const string Repo = "weisser-dev/lotr-mod-package";
     public const string Branch = "main";
     public static string RepoUrl { get { return "https://github.com/" + Repo; } }

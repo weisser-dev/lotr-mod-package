@@ -109,6 +109,17 @@ function Set-Look([string]$source, [string]$target, $look) {
   foreach ($key in $look.Keys) { [BitConverter]::GetBytes([single]$look[$key]).CopyTo($b, $places[$key]) }
   [IO.File]::WriteAllBytes($target, $b)
 }
+function Keep-Extra($s) {   # a figure brings a file that vanilla\<slot> of an older setup does not have yet: the game's file is still the original, keep it
+  $name = $team[$s].name; if ($team[$s].mode -eq 'hero') { $name = (Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1).race }
+  $body = Join-Path $here "races\$s\$name"; if (-not $name -or -not (Test-Path -LiteralPath $body)) { return }
+  foreach ($f in Get-ChildItem -LiteralPath $body -Recurse -File -Exclude race.json, race.off) { $r = $f.FullName.Substring($body.Length + 1)
+    $keep = Join-Path $vanilla "$s\$r"; $live = Join-Path $Game $r
+    if ((Test-Path -LiteralPath $keep) -or -not (Test-Path -LiteralPath $live)) { continue }
+    $now = (Get-FileHash -LiteralPath $live).Hash   # copied into the game by hand: not an original
+    $same = @(Get-ChildItem (Join-Path $here "races\$s\*\$r") -File -ErrorAction SilentlyContinue | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $now })
+    if ($same.Count) { Write-Log "original of $r not kept: the game already has the one of $($same[0].FullName)"; continue }
+    Write-Whole $keep ([IO.File]::ReadAllBytes($live)); Write-Log "original kept: $s\$r" }
+}
 function Keep-Ally($s) {   # vanilla\<slot> of an older setup has no companion definition: add the original once
   # Taken from text-original (untouched copy of the names step), else from the game without the names block. Look 0 of an
   # original companion is that of the original hero: anything else was already changed and is not kept as an original.
@@ -263,6 +274,7 @@ function Apply-Team {
   foreach ($s in $slots.Keys) {
     $src = Join-Path $vanilla $s; if (-not (Test-Path $src)) { throw "Originaldateien fehlen: $src (Setup.ps1 ausführen)" }
     $hasAlly = $false; try { $hasAlly = Keep-Ally $s } catch { Write-Log "companion ${s}: $($_.Exception.Message)" }
+    if ($team[$s].mode -in 'hero', 'race') { Keep-Extra $s }
     $files = Get-ChildItem $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length + 1) }
     $fixed = [bool](Race-Info $s).fixed; Set-Armour $s $fixed 'before'
     $pre = Join-Path $presets $slots[$s].preset

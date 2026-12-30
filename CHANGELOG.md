@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 - 2026-12-30
+
+- In-game character menu: the heads of tall figures are in the picture. New `headpoint.py` moves the head point of the
+  skeleton model; the editor keeps the game's original model (also on older setups). Seen on all ten tall
+  figures.
+- Start items: the shield is now an additional entry, so start gold and potions stay (seen with Bilbo, Frodo and Hobbit).
+- Seen in the game, no longer pending: the hobbits' sword and shield, camera heights, Mordor-Ork's shield,
+  Gimli's trousers, the hobbits' heads. Run `Setup.ps1` again after updating.
+
 ## 0.3.0 - 2026-12-30
 
 - **Removed: Beschwoerer** (display fault; corrected models crashed the game). 27 figures and the three legends remain.

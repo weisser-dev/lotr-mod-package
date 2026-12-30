@@ -145,9 +145,11 @@ function Set-StartWeapons {   # -Looks @{ item = look }; empty = the original ta
     param($d) if ($Looks.Count) { $did = @(Set-StfLooks $d $Looks); @{ data = $d; done = $did } } }
 }
 
-# start_loot: per hero one child per item, the item is the child's name ("iw=w2_001"), below it autoequip and quantity. The file keeps
-# its size: a child gets another name of the value table. A name the file does not have is written over one of the same length that only
-# the replaced child or one of the demo cheat loadouts (lvlcheat_*_demo) uses. The left hand takes the place of the start gold.
+# start_loot: per hero one child per item, the item is the child's name ("iw=w2_001"), below it autoequip and quantity.
+# Right hand and ranged weapon: the child gets another name of the value table. A name the file does not have is written over one of the
+# same length that only the replaced child or one of the demo cheat loadouts (lvlcheat_*_demo) uses.
+# Left hand: one child more. A list cannot grow in place, so a copy of the hero's whole list with the new child goes in front of the value
+# table (where WitnNames puts its texts, too) and the hero's node points there; gold and potions stay. The file grows by some 700 bytes.
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Text;
 public static class WitnLoot {
@@ -170,29 +172,37 @@ public static class WitnLoot {
         if (kids.Count == 3) { bool all = true; for (int i = 0; i < 3; i++) all &= Name(kids[i]) == Heroes[i]; if (all) Start = o; } }
       if (Start < 0) throw new Exception("loot table: no start_loot"); }
     public static uint Crc(string s) { uint c = 0xffffffff; foreach (char ch in s) { c ^= ch; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xedb88320 : c >> 1; } return ~c; }
-    public void Float(long o, string key, float v) { foreach (long x in Kids(o)) if ((U(x + 4) & 0x1000) != 0 ? Name(x) == key : U(x) == Crc(key)) { int i = (int)U(x + 8);
-        if (Slot(i) == BitConverter.ToUInt32(BitConverter.GetBytes(v), 0)) return; if (Values[i] != 1) throw new Exception("loot table: " + key + " is shared"); P(At + 4L * i, BitConverter.ToUInt32(BitConverter.GetBytes(v), 0)); return; }
-      throw new Exception("loot table: no " + key); }
+    public float Float(long o, string key) { foreach (long x in Kids(o)) if ((U(x + 4) & 0x1000) != 0 ? Name(x) == key : U(x) == Crc(key)) return BitConverter.ToSingle(D, checked((int)(At + 4L * U(x + 8)))); return -1f; }
   }
   static string Prefix(string id) { if (id.Length != 6 || id[2] != '_') throw new Exception("unknown item id " + id); return (id.StartsWith("sh") ? "ia=" : "iw=") + id; }
   // hero 0 warrior, 1 ranger, 2 mage; items right, left, ranged ("" = leave)
   public static byte[] Patch(byte[] original, int[] hero, string[] right, string[] left, string[] ranged) {
-    var t = new T((byte[])original.Clone()); var plan = new List<KeyValuePair<long, string>>(); var given = new List<long>();
-    for (int h = 0; h < hero.Length; h++) { long melee = -1, shot = -1, gold = -1;
-      foreach (long o in t.Kids(t.Kids(t.Start)[hero[h]])) { string n = t.Name(o); if (n.StartsWith("iw=xb_") || n.StartsWith("iw=bw_")) shot = o; else if (n.StartsWith("iw=") && melee < 0) melee = o; else if (n.StartsWith("gold=")) gold = o; }
+    var t = new T((byte[])original.Clone()); var plan = new List<KeyValuePair<long, string>>(); var given = new List<KeyValuePair<int, string>>();
+    for (int h = 0; h < hero.Length; h++) { long melee = -1, shot = -1;
+      foreach (long o in t.Kids(t.Kids(t.Start)[hero[h]])) { string n = t.Name(o); if (n.StartsWith("iw=xb_") || n.StartsWith("iw=bw_")) shot = o; else if (n.StartsWith("iw=") && melee < 0) melee = o; }
       if (right[h] != "") { if (melee < 0) throw new Exception("no start weapon in the table"); if (right[h].StartsWith("sh") || right[h].StartsWith("xb") || right[h].StartsWith("bw")) throw new Exception("right: not a melee weapon: " + right[h]); plan.Add(new KeyValuePair<long, string>(melee, Prefix(right[h]))); }
       if (ranged[h] != "") { if (shot < 0 || t.Name(shot).Substring(3, 3) != ranged[h].Substring(0, 3)) throw new Exception("ranged: other type than the ammunition: " + ranged[h]); plan.Add(new KeyValuePair<long, string>(shot, Prefix(ranged[h]))); }
-      if (left[h] != "") { if (gold < 0) throw new Exception("no room for the left hand"); plan.Add(new KeyValuePair<long, string>(gold, Prefix(left[h]))); given.Add(gold); } }
-    var done = new HashSet<long>(); var want = new HashSet<string>(); foreach (var p in plan) { done.Add(p.Key); want.Add(p.Value); }
+      if (left[h] != "") given.Add(new KeyValuePair<int, string>(hero[h], Prefix(left[h]))); }
+    var done = new HashSet<long>(); var want = new HashSet<string>(); foreach (var p in plan) { done.Add(p.Key); want.Add(p.Value); } foreach (var g in given) want.Add(g.Value);
     var free = new List<int>(); var demo = new List<int>();
     foreach (var u in t.Users) { string s = t.Text(u.Key); if (s.Length != 9 || !(s.StartsWith("iw=") || s.StartsWith("ia=")) || want.Contains(s) || t.Texts[t.Slot(u.Key)] != 1) continue;
       if (u.Value.TrueForAll(o => done.Contains(o))) free.Add(u.Key); else if (u.Value.TrueForAll(o => t.Parent[o].StartsWith("lvlcheat_") && t.Parent[o].EndsWith("_demo"))) demo.Add(u.Key); }
     free.Sort(); demo.Sort(); demo.Sort((a, b) => { int c = (t.Text(a).StartsWith("ia=") ? 0 : 1) - (t.Text(b).StartsWith("ia=") ? 0 : 1); return c != 0 ? c : a - b; }); free.AddRange(demo);
-    foreach (var p in plan) { int k; if (!t.Names.TryGetValue(p.Value, out k)) {
-        if (free.Count == 0) throw new Exception("no room for " + p.Value); k = free[0]; free.RemoveAt(0); Encoding.ASCII.GetBytes(p.Value).CopyTo(t.D, checked((int)(t.Main + 8 + t.Slot(k)))); t.Names[p.Value] = k; }
-      t.P(p.Key, (uint)k); }
-    foreach (long o in given) { t.Float(o, "autoequip", 1f); t.Float(o, "quantity", 1f); }
+    foreach (var p in plan) t.P(p.Key, (uint)Key(t, free, p.Value));
+    foreach (var g in given) { int k = Key(t, free, g.Value); t = new T(Add(t, t.Kids(t.Start)[g.Key], (uint)k)); }
     new T(t.D); return t.D; }
+  static int Key(T t, List<int> free, string name) { int k; if (t.Names.TryGetValue(name, out k)) return k;
+    if (free.Count == 0) throw new Exception("no room for " + name); k = free[0]; free.RemoveAt(0); Encoding.ASCII.GetBytes(name).CopyTo(t.D, checked((int)(t.Main + 8 + t.Slot(k)))); t.Names[name] = k; return k; }
+  // the file with a new list of children for the node "hero": the old ones and, behind the last equipped one, a child named by slot k
+  static byte[] Add(T t, long hero, uint k) { var kids = t.Kids(hero); int at = -1; for (int i = 0; i < kids.Count; i++) if (t.Float(kids[i], "autoequip") == 1f && t.Float(kids[i], "quantity") == 1f) at = i;
+    if (at < 0) throw new Exception("loot table: no equipped start item"); kids.Insert(at + 1, kids[at]);   // the copy brings autoequip 1 and quantity 1
+    var b = new List<byte>(); Copy(t, kids, b); Set(b, 16 * (at + 1), k); while (b.Count % 16 != 0) b.Add(0);
+    var r = new byte[t.D.Length + b.Count]; Array.Copy(t.D, 0, r, 0, t.At); b.CopyTo(r, checked((int)t.At)); Array.Copy(t.D, t.At, r, t.At + b.Count, t.D.Length - t.At);
+    Put(r, hero + 8, (uint)(t.At - hero)); Put(r, hero + 12, (uint)kids.Count); Put(r, 8, (uint)(r.Length - t.Main)); Put(r, t.Main + 8, (uint)(t.At - t.Main + b.Count)); return r; }
+  static void Put(byte[] d, long o, uint v) { BitConverter.GetBytes(v).CopyTo(d, checked((int)o)); }
+  static void Copy(T t, List<long> nodes, List<byte> b) { int first = b.Count; b.AddRange(new byte[16 * nodes.Count]);
+    for (int i = 0; i < nodes.Count; i++) { int o = first + 16 * i; for (int j = 0; j < 16; j++) b[o + j] = t.D[nodes[i] + j]; var kids = t.Kids(nodes[i]); if (kids.Count > 0) { Set(b, o + 8, (uint)(b.Count - o)); Copy(t, kids, b); } } }
+  static void Set(List<byte> b, int o, uint v) { var x = BitConverter.GetBytes(v); for (int j = 0; j < 4; j++) b[o + j] = x[j]; }
   public static string Show(byte[] d, int hero) { var t = new T(d); var r = new List<string>(); foreach (long o in t.Kids(t.Kids(t.Start)[hero])) r.Add(t.Name(o)); return string.Join(" ", r.ToArray()); }
 }
 '@

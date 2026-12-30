@@ -12,23 +12,22 @@ Figure files are not part of this repository; you build them from your own game 
 in the tested poses; cosmetic faults are listed on the right. At level 1 the game lets a ranger hold no second one-handed weapon and a mage no one-handed weapon;
 both need skills and were not tested.
 
-The hobbits now start with a short sword and a shield (`startItems`, new games only; seen in the menu preview, in-game
-check pending).
+The hobbits now start with a short sword and a shield (`startItems`, new games only; the start gold and potions stay).
 
 ## Warrior (Krieger)
 
 | Figure | Kind | Names | Controlled | Weapon types tested and result | Known issues |
 |---|---|---|---|---|---|
 | Farin | standard hero |  | yes | 2h axe, 2h sword, 1h, 1h + shield: OK |  |
-| Gimli | legend |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | trousers above the coat hem removed against the dark patch at the thigh: in-game check pending |
+| Gimli | legend |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | dark patch at the thigh gone (trousers above the coat hem removed); lower legs and boots visible in dodge rolls; the menu preview still shows the old dark patches |
 | Zwergen-Hauptmann | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | tiny black gaps in the skirt cloth on wide steps |
 | Zwergen-Edelmann | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK |  |
-| Frodo | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; extra eyeballs seen before the eye fix, not re-checked; starts with short sword + shield (in-game check pending) |
-| Bilbo | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; forearm covers the face in 2h blocks; crossbow on the back stands off; starts with short sword + shield (in-game check pending) |
-| Hobbit | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; extra eyeballs seen before the eye fix, not re-checked; starts with short sword + shield (in-game check pending) |
+| Frodo | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; starts with short sword + shield (seen) |
+| Bilbo | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; forearm covers the face in 2h blocks; crossbow on the back stands off; starts with short sword + shield (seen) |
+| Hobbit | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | 2h weapons carried one-handed and low when relaxed; 1h + shield looks best; starts with short sword + shield (seen) |
 | Ork | figure | Gothmog, Shagrat, Golfimbul | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK |  |
 | Goblin | figure | Grishnakh, Snaga | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | dark opening at the left shoulder in the 2h ready pose (not reproducible outside the game) |
-| Azog | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield: OK; crossbow: usable | head outside the picture in the in-game character menu; right hand about 10 cm off the shaft end in the 2h axe block |
+| Azog | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield: OK; crossbow: usable | right hand about 10 cm off the shaft end in the 2h axe block |
 | Gundabad-Krieger | figure | Yazneg, Fimbul, Narzug | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK |  |
 | Reiter-Hauptmann | figure |  | yes | 2h axe, 2h sword, 1h axe, 1h + shield, crossbow: OK | collar gap when leaning forward (not reproducible outside the game) |
 
@@ -40,7 +39,7 @@ check pending).
 | Gandalf | legend |  | yes | two staves: OK |  |
 | Radagast | figure |  | yes | two staves: OK | robe hides the feet and is stiff in attacks |
 | Elrond | figure |  | yes | two staves: OK | wide coat sides lift in light and heavy attacks |
-| Arwen | figure |  | yes | two staves: OK | slight floating look when running, seen from behind (legs are hidden under the dress); short cloth pouch behind the forearm |
+| Arwen | figure |  | yes | two staves: OK | no feet below the hem when running, seen from behind (legs are hidden under the dress); short cloth pouch behind the forearm |
 | Silanna | figure |  | yes | two staves: OK |  |
 | Agandaur | figure |  | yes | two staves: OK |  |
 | Hexenmeister | figure |  | yes | two staves: OK | robe flares wide when running |
@@ -57,8 +56,8 @@ check pending).
 | Elrohir | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
 | Uruk | figure | Ugluk, Mauhur, Lugdush | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
 | Uruk-Bogenschuetze | figure | Lurtz | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
-| Bolg | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | head outside the picture in the in-game character menu |
-| Mordor-Ork | figure | Gorbag, Radbug, Lagduf | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | black shadow under the shoulder plate (painted in the game's own texture); shield moved out of the forearm: in-game check pending |
+| Bolg | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | head above the picture edge when aiming |
+| Mordor-Ork | figure | Gorbag, Radbug, Lagduf | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | black shadow under the shoulder plate (painted in the game's own texture) |
 | Dunkler Mensch | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
 | Schwarzer Reiter | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK | horned helmet and fur cape, not a hooded rider |
 | Untoter Krieger | figure |  | yes | 2h sword, 1h sword, 1h axe, 1h + shield, bow: OK |  |
