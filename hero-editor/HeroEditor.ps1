@@ -18,9 +18,9 @@ $pics = Join-Path $here 'previews'         # optional pictures: <hero>.jpg, <slo
 $defs = 'res\entities\entitydefs\players\_bin\pc64'
 $allyDefs = 'res\entities\entitydefs\allies'   # the same three heroes as AI companions: own definitions with their own look tables
 $slots = [ordered]@{
-  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       ally = 'defender\_bin\pc64\ally_defender'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 8 }; origins = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Nordinbad', 'Graue Berge'; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik' }
-  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  ally = 'mage\_bin\pc64\ally_mage'; looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; origins = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten', 'Lindon'; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath' }
-  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; ally = 'archer\_bin\pc64\ally_archer'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
+  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       ally = 'defender\_bin\pc64\ally_defender'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 8 }; origins = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Nordinbad', 'Graue Berge'; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik'; presetTitle = 'Gloins Sohn'; presetLook = @{ HairColor = 2 } }
+  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  ally = 'mage\_bin\pc64\ally_mage'; looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; origins = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten', 'Lindon'; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath'; presetTitle = 'Der Graue Pilger'; presetLook = @{ HairColor = 3 } }
+  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; ally = 'archer\_bin\pc64\ally_archer'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar'; presetTitle = 'Erbe Isildurs' }
 }
 $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialHair = 'Bart'; Eyes = 'Augen' }
 $modes = 'standard', 'preset', 'race', 'hero'   # race: a ready hero with one of the bodies in races\<slot>\
@@ -53,7 +53,14 @@ $originsOf = @{ 'Ork' = 'Gundabad', 'Moria', 'Mordor', 'Ettenöden', 'Nebelgebir
   'Carn Dûm' = 'Carn Dûm', 'Angmar', 'Rhudaur'; 'Untoter' = 'Hügelgräberhöhen', 'Fornost', 'Angmar'; 'Zauberer' = 'Valinor', 'Rhosgobel', 'Isengart'
   'Zwerg' = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Graue Berge'; 'Elb' = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten'; 'Mensch' = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal' }
 function Origins($h) { $v = Volk-Of $h.slot $h.race; if ($h.race -ne $slots[$h.slot].race -and $originsOf[$v]) { $originsOf[$v] } else { $slots[$h.slot].origins } }
-function Names($h) { @($raceInfo[$h.slot][$h.race].names | Where-Object { $_ }) + @($slots[$h.slot].names) }
+# name suggestions by people, used besides the "names" of race.json (names a legend carries are filtered out later)
+$volkNames = @{ 'Ork' = 'Grishnákh', 'Muzgash', 'Lagduf', 'Radbug', 'Gorbag', 'Shagrat', 'Yazneg', 'Narzug', 'Snaga', 'Gorgol'; 'Uruk' = 'Lurtz', 'Uglúk', 'Mauhúr', 'Lugdush', 'Sharku'
+  'Goblin' = 'Grinnah', 'Golfimbul', 'Snaga', 'Pizgal', 'Ugrash'; 'Hobbit' = 'Samweis', 'Meriadoc', 'Peregrin', 'Lotho', 'Drogo', 'Hamfast'; 'Carn Dûm' = 'Gulzar', 'Mordrak', 'Zaphor', 'Ulgarth'
+  'Untoter' = 'Gravnir', 'Morvath', 'Durzul', 'Carthaen'; 'Zauberer' = 'Alatar', 'Pallando', 'Curunír', 'Aiwendil'; 'Zwerg' = $slots.warrior.names; 'Elb' = $slots.mage.names; 'Mensch' = $slots.ranger.names }
+function Names($h) {   # of the figure, then of its people; the class's generic list only for the slot's own body
+  if ($h.race -eq $slots[$h.slot].race) { return $slots[$h.slot].names }
+  $v = Volk-Of $h.slot $h.race
+  @(@($raceInfo[$h.slot][$h.race].names) + @(foreach ($s in $slots.Keys) { foreach ($r in @($races[$s] | Select-Object -Skip 1)) { if ((Volk-Of $s $r) -eq $v) { $raceInfo[$s][$r].names } } }) + @($volkNames[$v]) | Where-Object { $_ }) }
 
 # ---- own heroes and team: load, save
 $heroes = New-Object Collections.ArrayList
@@ -190,10 +197,10 @@ function Fix-Team {   # no name twice in the team (team.json from an older versi
     $seen += Shown-Name $s } }
 function Hero-Pictures($o) {   # for Picture: own screenshot, the body of another people, the chosen hair or face, the standard hero
   "heroes\$($o.name)"; if ($o.race -ne $slots[$o.slot].race) { "races\$($o.race)" }; "$($o.slot)\Hair-$($o.look.Hair)"; "$($o.slot)\Skin-$($o.look.Skin)"; $slots[$o.slot].hero }
-function Shown-Title($s) {   # title under the name; empty = the game's own (standard heroes and Legends presets)
-  if ($team[$s].mode -notin 'race', 'hero') { return '' }
-  $t = "$((Race-Info $s).title)"; if ($t) { return $t }
-  if ($team[$s].mode -eq 'race') { return (Volk-Of $s $team[$s].name) }
+function Shown-Title($s) {   # title under the name; empty = the game's own, only right for the standard hero
+  if ($team[$s].mode -eq 'standard') { return '' }
+  if ($team[$s].mode -eq 'preset') { return $slots[$s].presetTitle }
+  if ($team[$s].mode -eq 'race') { $x = "$((Race-Info $s).title)"; if ($x) { return $x }; return (Volk-Of $s $team[$s].name) }
   $o = Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1
   $v = Volk-Of $s $o.race; if ($o.origin -and $o.origin -ne $v) { "$v aus $($o.origin)" } else { $v } }
 function Lobby-Figures {   # name, title and the preview the editor has of each team member: 3D package, else picture
@@ -258,6 +265,9 @@ function Apply-Team {
       if ($team[$s].mode -eq 'preset' -and (Test-Path -LiteralPath (Join-Path $pre $r))) { $from = Join-Path $pre $r }
       Copy-Item -LiteralPath $from (Join-Path $Game $r) -Force -ErrorAction Stop }
     $def = "$defs\$($slots[$s].def).s2.sdf"; $ally = "$allyDefs\$($slots[$s].ally).s2.sdf"
+    if ($team[$s].mode -eq 'preset' -and $slots[$s].presetLook) {   # the Legends mod brings models only: the colour of the standard hero would stay
+      Set-Look (Join-Path $Game $def) (Join-Path $Game $def) $slots[$s].presetLook
+      if ($hasAlly) { try { Set-Look (Join-Path $Game $ally) (Join-Path $Game $ally) $slots[$s].presetLook } catch { Write-Log "companion ${s}: $($_.Exception.Message)" } } }
     if ($team[$s].mode -eq 'race') { $look = @{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }; $h = @{ race = $team[$s].name; look = $look } }
     if ($team[$s].mode -eq 'hero') { $h = Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1
       if (-not $h) { throw "Held nicht gefunden: $($team[$s].name)" } }
@@ -374,6 +384,7 @@ function Name-Taken($name, $self) {   # $self: the own hero being edited, or $nu
   (@(Reserved-Names) -contains $name) -or (@($heroes | Where-Object { $_.name -eq $name -and -not [object]::ReferenceEquals($_, $self) }).Count -gt 0) }
 function Free-Names($h, $self) {
   $l = @(Names $h | Where-Object { -not (Name-Taken $_ $self) } | Select-Object -Unique)
+  if (-not $l.Count) { $l = @($slots[$h.slot].names | Where-Object { -not (Name-Taken $_ $self) }) }   # the people has no free name left
   if (-not $l.Count) { $base = $slots[$h.slot].names[0]; $k = 2; while (Name-Taken "$base $k" $self) { $k++ }; $l = @("$base $k") }
   $l }
 function New-Hero($s) { $look = [ordered]@{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }

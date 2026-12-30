@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5 - 2026-12-30
+
+- Legends show their own title in the lobby (Gimli, Gandalf, Aragorn) instead of the standard hero's. Seen in the game.
+- Gimli's and Gandalf's hair colour is written for hero and companion. Seen in the game.
+- Name suggestions for a new own hero come from the chosen people.
+
 ## 0.2.4 - 2026-12-30
 
 - `figures.md` filled from the game tests: per figure the tested weapon types, results and known issues.
