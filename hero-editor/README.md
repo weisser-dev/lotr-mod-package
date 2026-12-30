@@ -115,7 +115,10 @@ python tools\bikcut.py "<game>\res\video\cinematics\intro\_bin\pc64\trixie_igope
 ## Own heroes and looks
 
 The game stores twelve looks per hero in `res/entities/entitydefs/players/_bin/pc64/*.s2.sdf`; look 0 is what a **new**
-hero starts with. The editor writes your choice there. An existing save keeps the look stored in it.
+hero starts with. The editor writes your choice there, and into the AI companion definitions
+(`res/entities/entitydefs/allies/...`), so a figure also wears it when it is a companion (**seen**). An existing save
+keeps the look stored in it. After updating from an older version, run `Setup.ps1` again (without it the editor tries to
+keep the companion originals itself).
 
 Preview pictures are optional and not part of this repository: your own screenshots in `previews\<hero>.jpg` (own
 heroes: `previews\heroes\<name>.jpg`, figures: `previews\races\<name>.jpg`, options:
@@ -182,6 +185,8 @@ commands to `COMMANDS.txt`.
    `mdlscale.py` first, `--pre` in `build.py`, to shrink a figure).
 2. `refit.py MODEL FIGURE.skl FIG/skeleton.s2.skl FIG/<Name>.s2.mdl`: bind the model to that skeleton (`slots.py` moves
    meshes the equipment would hide).
+   **2b** (wide-sleeved figures only, such as Elrond and Arwen): `sleeve.py fix FIG` pulls floor-length sleeve drapes
+   to the arm line, in place; `sleeve.py measure FIG` shows how much cloth hangs far below the arms.
 3. `animscale.py HERO.skl FIG/skeleton.s2.skl HERO_ANIMS FIG/animations`: re-encode the clips.
 
 4. **Motion transplant (experimental)**, only for hobbits on the warrior slot and for male mages:
@@ -200,9 +205,10 @@ commands to `COMMANDS.txt`.
 6. `hand.py fix FIG FIG-hand SLOT` (**seen**): the game draws weapons and shield through the bind pose of the
    **original** hero's attach bones, so on a re-proportioned figure they float up to 1 m from the hands. This gives the
    attach bones the hero's bind in `skeleton.s2.skl`. Always run it after a fit; model and animations are only linked.
-7. `grip.py fix FIG-hand SLOT` (**experimental**): slides a two-handed axe or staff along its shaft where the hands sit
+7. `grip.py fix FIG-hand SLOT` (**checked on part of the figures**): slides a two-handed axe or staff along its shaft where the hands sit
    past its end.
-8. `ik.py fix FIG-hand SLOT` (**experimental**): the off-hand arm reaches the weapon in held poses.
+8. `ik.py fix FIG-hand SLOT` (**checked on part of the figures**): the off-hand arm reaches the weapon in held poses.
+   Steps 7 and 8 were seen in the game on Reiter-Hauptmann, Bilbo and Frodo (both hands on the shaft, no twisted arm).
 9. Measure: `hand.py predict FIG-hand SLOT` (the weapon and shield bones must show 0 cm), `grip.py measure FIG-hand
    SLOT`, `ik.py measure FIG-hand SLOT`.
 10. Install: `cp -rL FIG-hand` (unchanged files are links), copy model, `skeleton.s2.skl` and animations into
@@ -219,6 +225,10 @@ check a new figure.
 - Azog is so tall that the aiming camera looks at his waist.
 - Transplanted hobbit motion carries two-handed weapons in one hand in the relaxed stance.
 - Weapon types other than the start weapons are being tested.
+- Companions keep the standard start stats of their slot; the editor's stats apply to the hero you control.
+- Legolas's hair is dark and reads as bald in warm light.
+- Elrond and Arwen have ordinary wide sleeves instead of floor-length drapes; Elrond still shows smaller stiff cloth in
+  block and attack.
 - Spoken audio keeps the original names; words such as "Zwerg" inside sentences stay.
 - Heroes cannot be created inside the running game; the menu returns after the game ends.
 - The mage slot hides more meshes than its start gear suggests; `build.py` moves them behind the hero's own slots.

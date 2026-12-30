@@ -16,10 +16,11 @@ $cfgFile = Join-Path $here 'team.json'
 $heroFile = Join-Path $here 'heroes.json'   # own heroes: name, slot, race, look
 $pics = Join-Path $here 'previews'         # optional pictures: <hero>.jpg, <slot>\<look>-<number>.jpg
 $defs = 'res\entities\entitydefs\players\_bin\pc64'
+$allyDefs = 'res\entities\entitydefs\allies'   # the same three heroes as AI companions: own definitions with their own look tables
 $slots = [ordered]@{
-  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 8 }; origins = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Nordinbad', 'Graue Berge'; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik' }
-  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; origins = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten', 'Lindon'; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath' }
-  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
+  warrior = @{ title = 'Krieger'; race = 'Zwerg';  hero = 'Farin';   preset = 'Gimli';   def = 'dwarf_male';       ally = 'defender\_bin\pc64\ally_defender'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 5; FacialHair = 6; Eyes = 8 }; origins = 'Erebor', 'Eisenberge', 'Blaue Berge', 'Nordinbad', 'Graue Berge'; names = 'Borin', 'Thorgrim', 'Hadrin', 'Kargan', 'Durak', 'Brunar', 'Skorri', 'Uldrik' }
+  mage    = @{ title = 'Magier';  race = 'Elbin';  hero = 'Andriel'; preset = 'Gandalf'; def = 'elf_female_mage';  ally = 'mage\_bin\pc64\ally_mage'; looks = [ordered]@{ Skin = 5; Hair = 7; HairColor = 8; Eyes = 8 }; origins = 'Bruchtal', 'Düsterwald', 'Lórien', 'Graue Anfurten', 'Lindon'; names = 'Elyra', 'Sindael', 'Mirwen', 'Thaliel', 'Nimriel', 'Aerlin', 'Ilvane', 'Morgath' }
+  ranger  = @{ title = 'Waldläufer'; race = 'Mensch'; hero = 'Eradan'; preset = 'Aragorn'; def = 'human_male_scout'; ally = 'archer\_bin\pc64\ally_archer'; looks = [ordered]@{ Skin = 5; Hair = 6; HairColor = 8; FacialHair = 6; Eyes = 8 }; origins = 'Dúnedain des Nordens', 'Bree', 'Gondor', 'Rohan', 'Thal', 'Angmar'; names = 'Aldric', 'Corwin', 'Theron', 'Maelor', 'Garrick', 'Draven', 'Varek', 'Rhogar' }
 }
 $labels = @{ Skin = 'Gesicht'; Hair = 'Frisur'; HairColor = 'Haarfarbe'; FacialHair = 'Bart'; Eyes = 'Augen' }
 $modes = 'standard', 'preset', 'race', 'hero'   # race: a ready hero with one of the bodies in races\<slot>\
@@ -78,11 +79,11 @@ function Save-Team { $all = @{}; foreach ($k in $team.Keys) { $all[$k] = $team[$
   $all | ConvertTo-Json -Depth 4 | Set-Content $cfgFile -Encoding UTF8 }
 
 # ---- hero definition: the default look of a new hero
-function Set-Look([string]$source, [string]$target, $look) {
-  $b = [IO.File]::ReadAllBytes($source); $base = [BitConverter]::ToUInt32($b, 16)
+function Find-Look([byte[]]$b, $keys, $source) {   # place of look 0 of every key in a definition (hero or companion)
+  $base = [BitConverter]::ToUInt32($b, 16)
   if ($base + [BitConverter]::ToUInt32($b, 8) -ne $b.Length) { throw "unknown layout: $source" }
-  $l1 = [Text.Encoding]::GetEncoding(28591); $t = $l1.GetString($b)
-  foreach ($key in $look.Keys) {
+  $l1 = [Text.Encoding]::GetEncoding(28591); $t = $l1.GetString($b); $places = @{}
+  foreach ($key in $keys) {
     $name = if ($key -eq 'Skin') { 'ind0' } else { $key }; $hits = @(); $at = $base
     while (($at = $t.IndexOf("$name`0", $at + 1, [StringComparison]::Ordinal)) -gt 0) {
       if ($t[$at - 1] -match '[A-Za-z]') { continue }
@@ -92,9 +93,30 @@ function Set-Look([string]$source, [string]$target, $look) {
         $ok = $true; if ($key -ne 'Skin') { foreach ($n in 0..11) { $f = [BitConverter]::ToSingle($b, $i + 4 + 4 * $n); if ($f -lt 0 -or $f -ge 64 -or $f -ne [math]::Floor($f)) { $ok = $false } } }
         if ($ok) { $hits += $i + 4 } } }
     if ($hits.Count -ne 1) { throw "$key`: $($hits.Count) places in $source, expected 1" }
-    [BitConverter]::GetBytes([single]$look[$key]).CopyTo($b, $hits[0])
+    $places[$key] = $hits[0]
   }
+  $places
+}
+function Set-Look([string]$source, [string]$target, $look) {
+  $b = [IO.File]::ReadAllBytes($source); $places = Find-Look $b @($look.Keys) $source
+  foreach ($key in $look.Keys) { [BitConverter]::GetBytes([single]$look[$key]).CopyTo($b, $places[$key]) }
   [IO.File]::WriteAllBytes($target, $b)
+}
+function Keep-Ally($s) {   # vanilla\<slot> of an older setup has no companion definition: add the original once
+  # Taken from text-original (untouched copy of the names step), else from the game without the names block. Look 0 of an
+  # original companion is that of the original hero: anything else was already changed and is not kept as an original.
+  $r = "$allyDefs\$($slots[$s].ally).s2.sdf"; $keep = Join-Path $vanilla "$s\$r"
+  $text = Join-Path $here "text-original\$r"   # the names step would else keep the companion with the new look as its original
+  if (Test-Path -LiteralPath $keep) { if (-not (Test-Path -LiteralPath $text)) { Write-Whole $text ([IO.File]::ReadAllBytes($keep)) }; return $true }
+  $keys = @($slots[$s].looks.Keys); $why = 'no copy found'
+  $hero = [IO.File]::ReadAllBytes((Join-Path $vanilla "$s\$defs\$($slots[$s].def).s2.sdf")); $hp = Find-Look $hero $keys 'hero'
+  foreach ($from in $text, (Join-Path $Game $r)) {
+    if (-not (Test-Path -LiteralPath $from)) { continue }
+    try { [byte[]]$b = [WitnNames]::Strip([IO.File]::ReadAllBytes($from)); $p = Find-Look $b $keys $from
+      $other = @($keys | Where-Object { [BitConverter]::ToSingle($b, $p[$_]) -ne [BitConverter]::ToSingle($hero, $hp[$_]) })
+      if ($other.Count) { $why = "$from was changed ($($other -join ', '))"; continue }
+      Write-Whole $keep $b; if (-not (Test-Path -LiteralPath $text)) { Write-Whole $text $b }; Write-Log "companion ${s}: original kept from $from"; return $true } catch { $why = "$from - $($_.Exception.Message)" } }
+  Write-Log "companion ${s}: no original, it keeps the look of the standard hero - $why"; return $false
 }
 
 $armour = @{ warrior = @('dw_*'); mage = @('ef_*', 'hf_*'); ranger = @('em_*', 'hm_*', 'human_male_quiver_*') }   # armour folders by body type
@@ -213,13 +235,14 @@ function Apply-Team {
   if (Get-Process witn -ErrorAction SilentlyContinue) { throw 'Das Spiel läuft noch.' }
   foreach ($s in $slots.Keys) {
     $src = Join-Path $vanilla $s; if (-not (Test-Path $src)) { throw "Originaldateien fehlen: $src (Setup.ps1 ausführen)" }
+    $hasAlly = $false; try { $hasAlly = Keep-Ally $s } catch { Write-Log "companion ${s}: $($_.Exception.Message)" }
     $files = Get-ChildItem $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length + 1) }
     $fixed = [bool](Race-Info $s).fixed; Set-Armour $s $fixed 'before'
     $pre = Join-Path $presets $slots[$s].preset
     foreach ($r in $files) { $from = Join-Path $src $r
       if ($team[$s].mode -eq 'preset' -and (Test-Path -LiteralPath (Join-Path $pre $r))) { $from = Join-Path $pre $r }
       Copy-Item -LiteralPath $from (Join-Path $Game $r) -Force -ErrorAction Stop }
-    $def = "$defs\$($slots[$s].def).s2.sdf"
+    $def = "$defs\$($slots[$s].def).s2.sdf"; $ally = "$allyDefs\$($slots[$s].ally).s2.sdf"
     if ($team[$s].mode -eq 'race') { $look = @{}; foreach ($k in $slots[$s].looks.Keys) { $look[$k] = 0 }; $h = @{ race = $team[$s].name; look = $look } }
     if ($team[$s].mode -eq 'hero') { $h = Own $s | Where-Object { $_.name -eq $team[$s].name } | Select-Object -First 1
       if (-not $h) { throw "Held nicht gefunden: $($team[$s].name)" } }
@@ -228,6 +251,7 @@ function Apply-Team {
       $info = Join-Path $body 'race.json'   # optional: looks this body forces, e.g. a number without a model hides the hero's own hair
       if (Test-Path $info) { $forced = (Get-Content $info -Raw -Encoding UTF8 | ConvertFrom-Json).look; foreach ($k in @($look.Keys)) { if ($null -ne $forced.$k) { $look[$k] = [int]$forced.$k } } }
       Set-Look (Join-Path $src $def) (Join-Path $Game $def) $look
+      if ($hasAlly) { try { Set-Look (Join-Path $src $ally) (Join-Path $Game $ally) $look } catch { Write-Log "companion ${s}: $($_.Exception.Message)" } }   # same look when the computer plays this hero
       Set-Stats $s (Join-Path $Game $def) (Race-Info $s).stats
       if (Test-Path $body) { foreach ($f in Get-ChildItem $body -Recurse -File -Exclude race.json, race.off) { $r = $f.FullName.Substring($body.Length + 1)
           if ($files -notcontains $r) { throw "races\$s\$($h.race): $r is not a file of this hero" }

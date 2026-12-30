@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 - 2026-12-30
+
+- The chosen look (face, hair, beard) is now also written into the AI companion definitions; before, a figure wore the
+  original hero's hair and beard whenever it was a companion. Seen in the game. Run `Setup.ps1` again after updating.
+- New `sleeve.py`: pulls floor-length sleeve drapes of wide-sleeved figures (Elrond, Arwen) to the arm line. Seen in the
+  game; Elrond still shows smaller stiff cloth in block and attack.
+- `grip.py` and `ik.py`: checked on part of the figures (Reiter-Hauptmann, Bilbo, Frodo).
+
 ## 0.2.1 - 2026-12-30
 
 ### Weapons in the hands on re-proportioned figures
